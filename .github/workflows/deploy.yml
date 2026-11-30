@@ -4,19 +4,20 @@ on:
   push:
     branches:
       - main
-  workflow_dispatch: # Ermöglicht den manuellen Button-Trigger auf allen Branches
+  workflow_dispatch:
 
 permissions:
   contents: read
   pages: write
   id-token: write
 
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   build:
     runs-on: ubuntu-latest
-    concurrency:
-      group: build-${{ github.ref }}
-      cancel-in-progress: true
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -24,13 +25,23 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: '*'
+          node-version: '22'
+          cache: 'npm'
 
       - name: Install dependencies
-        run: npm install
+        run: npm ci
+
+      - name: Restore optimized images cache
+        uses: actions/cache@v4
+        with:
+          path: _site/assets/img/optimized
+          key: eleventy-img-${{ runner.os }}-${{ hashFiles('.eleventy.js', 'package-lock.json') }}-${{ hashFiles('src/assets/img/uploads/**') }}
+          restore-keys: |
+            eleventy-img-${{ runner.os }}-${{ hashFiles('.eleventy.js', 'package-lock.json') }}-
+            eleventy-img-${{ runner.os }}-
 
       - name: Build Eleventy
-        run: npx @11ty/eleventy
+        run: npm run build
 
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
@@ -43,9 +54,6 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     needs: build
-    concurrency:
-      group: pages-deploy
-      cancel-in-progress: false
     steps:
       - name: Deploy to GitHub Pages
         id: deployment

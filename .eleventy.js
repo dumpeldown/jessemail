@@ -1,24 +1,38 @@
 const fs = require("fs/promises");
 const path = require("path");
-const Image = require("@11ty/eleventy-img").default;
+const eleventyImg = require("@11ty/eleventy-img");
 const exifr = require("exifr");
+
+const Image = eleventyImg.default || eleventyImg;
+const generateHTML = eleventyImg.generateHTML || Image.generateHTML;
 
 const UPLOAD_PREFIX = "/assets/img/uploads/";
 const OPTIMIZED_URL_PATH = "/assets/img/optimized/";
 const OPTIMIZED_OUTPUT_DIR = "./_site/assets/img/optimized/";
-const IMAGE_TAG_REGEX = /<img\s+([^>]*?)>/gi;
+const IMAGE_TAG_REGEX = /<img\s+([^>]*?)\s*\/?>/gi;
+
+// In-Memory-Cache verhindert doppelte sharp/EXIF-Läufe über mehrere Seiten hinweg
+const renderCache = new Map();
 
 function parseAttributes(attributeString) {
   const attributes = {};
-  const attributeRegex = /([^\s=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g;
+  const attributeRegex = /([^\s=/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g;
 
   for (const match of attributeString.matchAll(attributeRegex)) {
     const [, key, doubleQuoted, singleQuoted, bare] = match;
     if (!key) continue;
-    attributes[key] = doubleQuoted ?? singleQuoted ?? bare ?? "";
+    attributes[key.toLowerCase()] = doubleQuoted ?? singleQuoted ?? bare ?? "";
   }
 
   return attributes;
+}
+
+function sanitizeBasename(filename) {
+  return filename
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-zA-Z0-9._-]+/g, "-")
+    .replace(/^-+|-+$/g, "") || "image";
 }
 
 function resolveUploadPath(src) {
@@ -26,8 +40,22 @@ function resolveUploadPath(src) {
     return null;
   }
 
-  const decodedSource = decodeURIComponent(src);
-  return path.join(process.cwd(), "src", decodedSource.replace(/^\/+/, ""));
+  let decodedSource;
+  try {
+    decodedSource = decodeURIComponent(src);
+  } catch {
+    decodedSource = src;
+  }
+
+  const uploadsRoot = path.resolve(process.cwd(), "src", "assets", "img", "uploads");
+  const resolvedPath = path.resolve(process.cwd(), "src", decodedSource.replace(/^\/+/, ""));
+
+  // Path-Traversal-Schutz
+  if (!resolvedPath.startsWith(uploadsRoot + path.sep)) {
+    return null;
+  }
+
+  return resolvedPath;
 }
 
 function formatCoordinate(value) {
@@ -35,7 +63,14 @@ function formatCoordinate(value) {
 }
 
 function createLocationLink(gps) {
-  if (!gps || !Number.isFinite(gps.latitude) || !Number.isFinite(gps.longitude)) {
+  if (
+    !gps ||
+    !Number.isFinite(gps.latitude) ||
+    !Number.isFinite(gps.longitude) ||
+    Math.abs(gps.latitude) > 90 ||
+    Math.abs(gps.longitude) > 180 ||
+    (gps.latitude === 0 && gps.longitude === 0)
+  ) {
     return "";
   }
 
@@ -46,62 +81,85 @@ function createLocationLink(gps) {
   return `<br><small class="image-location"><a href="${mapUrl}" target="_blank" rel="noopener noreferrer">📍 Aufnahmeort des Bildes in OpenStreetMap anzeigen</a></small>`;
 }
 
-async function renderOptimizedImage(attrs) {
-  const sourcePath = resolveUploadPath(attrs.src);
-
-  if (!sourcePath) {
-    return null;
-  }
-
+async function processImage(sourcePath, attrs) {
   try {
     await fs.access(sourcePath);
   } catch {
+    console.warn(`[eleventy-img] Quelldatei nicht gefunden: ${sourcePath}`);
     return null;
   }
 
-  const metadata = await Image(sourcePath, {
-    widths: [1200],
-    formats: ["webp", "jpeg"],
-    outputDir: OPTIMIZED_OUTPUT_DIR,
-    urlPath: OPTIMIZED_URL_PATH,
-    filenameFormat: (id, src, width, format) => {
-      const filename = path.parse(src).name;
-      return `${filename}-${width}w.${format}`;
-    }
-  });
-
-  const imageAttributes = {
-    alt: attrs.alt || "",
-    sizes: attrs.sizes || "(max-width: 1200px) 100vw, 1200px",
-    loading: attrs.loading || "lazy",
-    decoding: attrs.decoding || "async"
-  };
-
-  if (attrs.class) {
-    imageAttributes.class = attrs.class;
-  }
-
-  if (attrs.title) {
-    imageAttributes.title = attrs.title;
-  }
-
-  const picture = Image.generateHTML(metadata, imageAttributes, {
-    whitespaceMode: "inline"
-  });
-
-  let gps = null;
   try {
-    gps = await exifr.gps(sourcePath);
-  } catch {
-    gps = null;
+    const metadata = await Image(sourcePath, {
+      widths: [1200],
+      formats: ["webp", "jpeg"],
+      outputDir: OPTIMIZED_OUTPUT_DIR,
+      urlPath: OPTIMIZED_URL_PATH,
+      filenameFormat: (id, src, width, format) => {
+        const safeName = sanitizeBasename(path.parse(src).name);
+        return `${safeName}-${width}w.${format}`;
+      }
+    });
+
+    const imageAttributes = {
+      alt: attrs.alt || "",
+      sizes: attrs.sizes || "(max-width: 1200px) 100vw, 1200px",
+      loading: attrs.loading || "lazy",
+      decoding: attrs.decoding || "async"
+    };
+
+    if (attrs.class) {
+      imageAttributes.class = attrs.class;
+    }
+
+    if (attrs.title) {
+      imageAttributes.title = attrs.title;
+    }
+
+    const picture = generateHTML(metadata, imageAttributes, {
+      whitespaceMode: "inline"
+    });
+
+    let gps = null;
+    try {
+      gps = await exifr.gps(sourcePath);
+    } catch {
+      gps = null;
+    }
+
+    return `${picture}${createLocationLink(gps)}`;
+  } catch (error) {
+    console.warn(`[eleventy-img] Optimierung fehlgeschlagen für ${sourcePath}: ${error.message}`);
+    return null;
+  }
+}
+
+function renderOptimizedImage(attrs) {
+  const sourcePath = resolveUploadPath(attrs.src);
+  if (!sourcePath) {
+    return Promise.resolve(null);
   }
 
-  const locationLink = createLocationLink(gps);
-  return `${picture}${locationLink}`;
+  const cacheKey = JSON.stringify({
+    sourcePath,
+    alt: attrs.alt || "",
+    sizes: attrs.sizes || "",
+    loading: attrs.loading || "",
+    decoding: attrs.decoding || "",
+    class: attrs.class || "",
+    title: attrs.title || ""
+  });
+
+  if (!renderCache.has(cacheKey)) {
+    renderCache.set(cacheKey, processImage(sourcePath, attrs));
+  }
+
+  return renderCache.get(cacheKey);
 }
 
 module.exports = function(eleventyConfig) {
-  eleventyConfig.addPassthroughCopy("src/assets");
+  // Nur CSS/statische Assets kopieren; Roh-Uploads in src/assets/img/uploads werden optimiert ausgegeben
+  eleventyConfig.addPassthroughCopy("src/assets/css");
   eleventyConfig.addPassthroughCopy("CNAME");
 
   eleventyConfig.amendLibrary("md", (mdLib) => {
@@ -115,22 +173,27 @@ module.exports = function(eleventyConfig) {
       return content;
     }
 
+    const matches = [...content.matchAll(IMAGE_TAG_REGEX)];
+    if (matches.length === 0) {
+      return content;
+    }
+
+    const replacements = await Promise.all(
+      matches.map(([, attributeString]) => renderOptimizedImage(parseAttributes(attributeString)))
+    );
+
     let result = "";
     let lastIndex = 0;
 
-    for (const match of content.matchAll(IMAGE_TAG_REGEX)) {
-      const [fullMatch, attributeString] = match;
+    matches.forEach((match, index) => {
+      const [fullMatch] = match;
       const matchStart = match.index ?? 0;
       const matchEnd = matchStart + fullMatch.length;
 
       result += content.slice(lastIndex, matchStart);
-
-      const attrs = parseAttributes(attributeString);
-      const replacement = await renderOptimizedImage(attrs);
-      result += replacement || fullMatch;
-
+      result += replacements[index] || fullMatch;
       lastIndex = matchEnd;
-    }
+    });
 
     result += content.slice(lastIndex);
     return result;
