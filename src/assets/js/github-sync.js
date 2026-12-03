@@ -57,6 +57,20 @@ function createFeatureId() {
   return `feat-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
+function normalizePhotoItem(photo) {
+  if (!photo || typeof photo !== 'object') return null;
+  const url = String(photo.url || photo.rawUrl || '').trim();
+  if (!url) return null;
+  return {
+    path: String(photo.path || ''),
+    url,
+    rawUrl: String(photo.rawUrl || ''),
+    name: String(photo.name || 'Foto'),
+    blogUrl: String(photo.blogUrl || ''),
+    blogTitle: String(photo.blogTitle || '')
+  };
+}
+
 /**
  * Normalizes a GeoJSON FeatureCollection into the profile-aware schema used by travel-map.
  */
@@ -93,19 +107,29 @@ export function normalizeCollection(raw) {
       profiles[profile] = { color };
     }
 
+    const photos = Array.isArray(props.photos)
+      ? props.photos.map(normalizePhotoItem).filter(Boolean)
+      : [];
+    const singlePhoto = String(props.photo || '').trim() || photos[0]?.url || '';
+
+    const normalizedProps = {
+      title: String(props.title || props.name || 'Eintrag'),
+      category,
+      profile,
+      color,
+      date: String(props.date || props.visitedAt || ''),
+      notes: String(props.notes || ''),
+      photo: singlePhoto
+    };
+    if (photos.length > 0) {
+      normalizedProps.photos = photos;
+    }
+
     features.push({
       type: 'Feature',
       id: feat.id || props.id || createFeatureId(),
       geometry: feat.geometry,
-      properties: {
-        title: String(props.title || props.name || 'Eintrag'),
-        category,
-        profile,
-        color,
-        date: String(props.date || props.visitedAt || ''),
-        notes: String(props.notes || ''),
-        photo: String(props.photo || '')
-      }
+      properties: normalizedProps
     });
   }
 
@@ -510,6 +534,15 @@ export class GitHubMediaClient {
     return headers;
   }
 
+  buildOptimizedUrl(baseId) {
+    const safeName = String(baseId || '')
+      .normalize('NFKD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-zA-Z0-9._-]+/g, '-')
+      .replace(/^-+|-+$/g, '') || 'image';
+    return `/assets/img/optimized/${encodeURIComponent(safeName)}-1200w.jpeg`;
+  }
+
   buildPublicUrl(fileName, downloadUrl = '') {
     if (this.publicBaseUrl) {
       return `${this.publicBaseUrl}/${fileName.split('/').map(encodeURIComponent).join('/')}`;
@@ -541,13 +574,15 @@ export class GitHubMediaClient {
       .map((item) => {
         const parsed = item.name.match(/^(.*?)(\.[^.]+)$/);
         const baseId = parsed ? parsed[1] : item.name;
+        const optimizedUrl = this.buildOptimizedUrl(baseId);
         return {
           name: item.name,
           baseId,
           path: item.path,
           sha: item.sha,
           size: item.size,
-          publicUrl: this.buildPublicUrl(item.name, item.download_url),
+          optimizedUrl,
+          publicUrl: optimizedUrl,
           rawUrl: item.download_url
         };
       })
