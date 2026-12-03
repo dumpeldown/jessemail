@@ -45,14 +45,10 @@ function createElement(tag, className, textContent) {
 class TravelMapApp {
   constructor(root) {
     this.root = root;
+    this.isEditMode = root.getAttribute("data-map-mode") === "edit";
     this.collection = normalizeCollection({ type: "FeatureCollection", profiles: {}, features: [] });
     this.activeProfile = "Jurek";
-    this.filters = {
-      profile: "__ALL__",
-      category: "all",
-      photosOnly: false,
-      hideOthers: false
-    };
+    this.selectedFilterProfile = "__ALL__";
     this.drawMode = null;
     this.draftPoints = [];
     this.draftMarker = null;
@@ -70,6 +66,7 @@ class TravelMapApp {
     this.blogLookupCache = new Map();
     this.lbPhotos = [];
     this.lbIndex = 0;
+    this._toastTimer = null;
 
     this.bindElements();
     this.loadSavedToken();
@@ -80,38 +77,30 @@ class TravelMapApp {
   }
 
   bindElements() {
+    // Public view profile pills
+    this.profileFilterPillsEl = this.root.querySelector("[data-profile-filter-pills]");
+
+    // Editor toolbar & overlays
     this.activeProfileSelect = this.root.querySelector("[data-active-profile]");
-    this.filterProfileSelect = this.root.querySelector("[data-filter-profile]");
-    this.categoryFilterButtons = [...this.root.querySelectorAll("[data-category]")];
-    this.photosOnlyCheckbox = this.root.querySelector("[data-filter-photos]");
-    this.hideOthersCheckbox = this.root.querySelector("[data-filter-hide-others]");
-    this.anonymousHint = this.root.querySelector("[data-anonymous-hint]");
-    this.toggleHideOthersBtn = this.root.querySelector("[data-toggle-hide-others]");
-    this.statsEl = this.root.querySelector("[data-map-stats]");
-    this.legendEl = this.root.querySelector("[data-map-legend]");
-
-    this.modeTabs = [...this.root.querySelectorAll("[data-mode-tab]")];
-    this.workspaceEl = this.root.querySelector(".tmap-workspace");
-    this.editorPanel = this.root.querySelector("[data-editor-panel]");
-
-    this.ownerInput = this.root.querySelector("[data-gh-owner]");
-    this.repoInput = this.root.querySelector("[data-gh-repo]");
-    this.branchInput = this.root.querySelector("[data-gh-branch]");
-    this.tokenInput = this.root.querySelector("[data-gh-token]");
-    this.rememberCheckbox = this.root.querySelector("[data-gh-remember]");
-    this.verifyBtn = this.root.querySelector("[data-gh-verify]");
-    this.clearTokenBtn = this.root.querySelector("[data-gh-clear]");
-    this.ghStatusEl = this.root.querySelector("[data-gh-status]");
-
-    this.newProfileNameInput = this.root.querySelector("[data-new-profile-name]");
-    this.newProfileColorInput = this.root.querySelector("[data-new-profile-color]");
-    this.addProfileBtn = this.root.querySelector("[data-add-profile]");
-
+    this.openProfileModalBtn = this.root.querySelector("[data-open-profile-modal]");
     this.drawModeButtons = [...this.root.querySelectorAll("[data-draw-mode]")];
-    this.drawCancelBtn = this.root.querySelector("[data-draw-cancel]");
-    this.finishStreetBtn = this.root.querySelector("[data-finish-street]");
-    this.drawHintEl = this.root.querySelector("[data-draw-hint]");
+    this.gpxFilesInput = this.root.querySelector("[data-gpx-files]");
+    this.openGhModalBtn = this.root.querySelector("[data-open-gh-modal]");
+    this.ghBadgeEl = this.root.querySelector("[data-gh-badge]");
+    this.pushBtn = this.root.querySelector("[data-gh-push]");
+    this.exportBtn = this.root.querySelector("[data-export-geojson]");
 
+    // Floating draw banner & toast
+    this.drawBannerEl = this.root.querySelector("[data-draw-banner]");
+    this.drawHintEl = this.root.querySelector("[data-draw-hint]");
+    this.finishStreetBtn = this.root.querySelector("[data-finish-street]");
+    this.drawCancelBtn = this.root.querySelector("[data-draw-cancel]");
+    this.toastEl = this.root.querySelector("[data-toast]");
+
+    // Slide-over entry drawer
+    this.entryDrawer = this.root.querySelector("[data-entry-drawer]");
+    this.drawerTitleEl = this.root.querySelector("[data-drawer-title]");
+    this.closeDrawerBtn = this.root.querySelector("[data-close-drawer]");
     this.titleInput = this.root.querySelector("[data-feature-title]");
     this.categorySelect = this.root.querySelector("[data-feature-category]");
     this.dateInput = this.root.querySelector("[data-feature-date]");
@@ -123,6 +112,28 @@ class TravelMapApp {
     this.saveFeatureBtn = this.root.querySelector("[data-save-feature]");
     this.deleteSelectedBtn = this.root.querySelector("[data-delete-selected]");
 
+    // GitHub settings modal
+    this.ghModal = this.root.querySelector("[data-gh-modal]");
+    this.closeGhModalBtns = [...this.root.querySelectorAll("[data-close-gh-modal]")];
+    this.ownerInput = this.root.querySelector("[data-gh-owner]");
+    this.repoInput = this.root.querySelector("[data-gh-repo]");
+    this.branchInput = this.root.querySelector("[data-gh-branch]");
+    this.tokenInput = this.root.querySelector("[data-gh-token]");
+    this.rememberCheckbox = this.root.querySelector("[data-gh-remember]");
+    this.gpxToleranceSelect = this.root.querySelector("[data-gpx-tolerance]");
+    this.commitMsgInput = this.root.querySelector("[data-commit-msg]");
+    this.verifyBtn = this.root.querySelector("[data-gh-verify]");
+    this.clearTokenBtn = this.root.querySelector("[data-gh-clear]");
+    this.ghStatusEl = this.root.querySelector("[data-gh-status]");
+
+    // New profile modal
+    this.profileModal = this.root.querySelector("[data-profile-modal]");
+    this.closeProfileModalBtns = [...this.root.querySelectorAll("[data-close-profile-modal]")];
+    this.newProfileNameInput = this.root.querySelector("[data-new-profile-name]");
+    this.newProfileColorInput = this.root.querySelector("[data-new-profile-color]");
+    this.addProfileBtn = this.root.querySelector("[data-add-profile]");
+
+    // Photo picker modal
     this.pickerModal = this.root.querySelector("[data-photo-picker-modal]");
     this.pickerSearchInput = this.root.querySelector("[data-picker-search]");
     this.pickerReloadBtn = this.root.querySelector("[data-picker-reload]");
@@ -134,6 +145,7 @@ class TravelMapApp {
     this.pickerCancelBtn = this.root.querySelector("[data-picker-cancel]");
     this.pickerApplyBtn = this.root.querySelector("[data-picker-apply]");
 
+    // Lightbox modal
     this.lightboxModal = this.root.querySelector("[data-lightbox-modal]");
     this.lightboxTitleEl = this.root.querySelector("[data-lightbox-title]");
     this.lightboxCloseBtn = this.root.querySelector("[data-lightbox-close]");
@@ -145,20 +157,23 @@ class TravelMapApp {
     this.lightboxCaptionEl = this.root.querySelector("[data-lightbox-caption]");
     this.lightboxBlogLinkEl = this.root.querySelector("[data-lightbox-blog-link]");
 
-    this.gpxToleranceSelect = this.root.querySelector("[data-gpx-tolerance]");
-    this.gpxFilesInput = this.root.querySelector("[data-gpx-files]");
-
-    this.commitMsgInput = this.root.querySelector("[data-commit-msg]");
-    this.pushBtn = this.root.querySelector("[data-gh-push]");
-    this.exportBtn = this.root.querySelector("[data-export-geojson]");
-    this.pushStatusEl = this.root.querySelector("[data-push-status]");
-
     if (this.dateInput && !this.dateInput.value) {
       this.dateInput.value = new Date().toISOString().slice(0, 10);
     }
   }
 
+  showToast(message) {
+    if (!this.toastEl) return;
+    this.toastEl.textContent = message;
+    this.toastEl.hidden = false;
+    clearTimeout(this._toastTimer);
+    this._toastTimer = setTimeout(() => {
+      this.toastEl.hidden = true;
+    }, 5000);
+  }
+
   loadSavedToken() {
+    if (!this.tokenInput || !this.rememberCheckbox) return;
     const localToken = window.localStorage.getItem(LOCAL_TOKEN_KEY);
     const sessionToken = window.sessionStorage.getItem(SESSION_TOKEN_KEY);
     if (localToken) {
@@ -168,13 +183,16 @@ class TravelMapApp {
       this.tokenInput.value = sessionToken;
       this.rememberCheckbox.checked = false;
     }
+    this.updateGhBadge();
   }
 
   persistToken() {
+    if (!this.tokenInput || !this.rememberCheckbox) return;
     const token = this.tokenInput.value.trim();
     if (!token) {
       window.sessionStorage.removeItem(SESSION_TOKEN_KEY);
       window.localStorage.removeItem(LOCAL_TOKEN_KEY);
+      this.updateGhBadge();
       return;
     }
     if (this.rememberCheckbox.checked) {
@@ -184,6 +202,14 @@ class TravelMapApp {
       window.sessionStorage.setItem(SESSION_TOKEN_KEY, token);
       window.localStorage.removeItem(LOCAL_TOKEN_KEY);
     }
+    this.updateGhBadge();
+  }
+
+  updateGhBadge() {
+    if (!this.openGhModalBtn || !this.ghBadgeEl) return;
+    const hasToken = Boolean(this.tokenInput?.value.trim());
+    this.ghBadgeEl.textContent = hasToken ? "GitHub ✓" : "GitHub";
+    this.openGhModalBtn.classList.toggle("tmap-pill--synced", hasToken);
   }
 
   initMap() {
@@ -214,87 +240,83 @@ class TravelMapApp {
     this.featureLayerGroup = window.L.layerGroup().addTo(this.map);
     this.draftLayerGroup = window.L.layerGroup().addTo(this.map);
 
-    this.map.on("click", (e) => this.handleMapClick(e));
-    this.map.on("dblclick", (e) => this.handleMapDoubleClick(e));
+    if (this.isEditMode) {
+      this.map.on("click", (e) => this.handleMapClick(e));
+      this.map.on("dblclick", (e) => this.handleMapDoubleClick(e));
+    }
   }
 
   bindEvents() {
-    this.modeTabs.forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const mode = btn.getAttribute("data-mode-tab");
-        this.setMode(mode);
-      });
+    // Public profile pills (event delegation)
+    this.profileFilterPillsEl?.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-profile-pill]");
+      if (!btn) return;
+      this.selectedFilterProfile = btn.getAttribute("data-profile-pill") || "__ALL__";
+      this.renderProfileFilterPills();
+      this.renderMap();
     });
 
-    this.activeProfileSelect.addEventListener("change", () => {
+    // Editor toolbar
+    this.activeProfileSelect?.addEventListener("change", () => {
       this.activeProfile = this.activeProfileSelect.value;
-      this.updateAnonymousHint();
-      this.renderMapAndLegend();
     });
 
-    this.filterProfileSelect.addEventListener("change", () => {
-      this.filters.profile = this.filterProfileSelect.value;
-      this.renderMapAndLegend();
+    this.openProfileModalBtn?.addEventListener("click", () => {
+      if (!this.profileModal) return;
+      this.profileModal.hidden = false;
+      this.newProfileNameInput?.focus();
     });
-
-    this.categoryFilterButtons.forEach((btn) => {
+    this.closeProfileModalBtns.forEach((btn) => {
       btn.addEventListener("click", () => {
-        const cat = btn.getAttribute("data-category");
-        this.filters.category = cat;
-        this.categoryFilterButtons.forEach((b) => {
-          b.classList.toggle("tmap-chip--active", b === btn);
-        });
-        this.renderMapAndLegend();
+        if (this.profileModal) this.profileModal.hidden = true;
       });
     });
-
-    this.photosOnlyCheckbox.addEventListener("change", () => {
-      this.filters.photosOnly = this.photosOnlyCheckbox.checked;
-      this.renderMapAndLegend();
+    this.profileModal?.addEventListener("click", (e) => {
+      if (e.target === this.profileModal) this.profileModal.hidden = true;
     });
+    this.addProfileBtn?.addEventListener("click", () => this.addProfile());
 
-    this.hideOthersCheckbox.addEventListener("change", () => {
-      this.filters.hideOthers = this.hideOthersCheckbox.checked;
-      this.updateAnonymousHint();
-      this.renderMapAndLegend();
+    // GitHub modal
+    this.openGhModalBtn?.addEventListener("click", () => {
+      if (this.ghModal) this.ghModal.hidden = false;
     });
-
-    this.toggleHideOthersBtn.addEventListener("click", () => {
-      this.filters.hideOthers = !this.filters.hideOthers;
-      this.hideOthersCheckbox.checked = this.filters.hideOthers;
-      this.updateAnonymousHint();
-      this.renderMapAndLegend();
+    this.closeGhModalBtns.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (this.ghModal) this.ghModal.hidden = true;
+      });
     });
-
-    this.tokenInput.addEventListener("change", () => this.persistToken());
-    this.rememberCheckbox.addEventListener("change", () => this.persistToken());
-
-    this.clearTokenBtn.addEventListener("click", () => {
-      this.tokenInput.value = "";
+    this.ghModal?.addEventListener("click", (e) => {
+      if (e.target === this.ghModal) this.ghModal.hidden = true;
+    });
+    this.tokenInput?.addEventListener("change", () => this.persistToken());
+    this.rememberCheckbox?.addEventListener("change", () => this.persistToken());
+    this.clearTokenBtn?.addEventListener("click", () => {
+      if (this.tokenInput) this.tokenInput.value = "";
       window.sessionStorage.removeItem(SESSION_TOKEN_KEY);
       window.localStorage.removeItem(LOCAL_TOKEN_KEY);
-      this.ghStatusEl.textContent = "Token entfernt.";
+      this.updateGhBadge();
+      if (this.ghStatusEl) this.ghStatusEl.textContent = "Token entfernt.";
     });
+    this.verifyBtn?.addEventListener("click", () => this.verifyGitHub());
 
-    this.verifyBtn.addEventListener("click", () => this.verifyGitHub());
-    this.addProfileBtn.addEventListener("click", () => this.addProfile());
-
+    // Drawing & entry drawer
     this.drawModeButtons.forEach((btn) => {
       btn.addEventListener("click", () => {
         const mode = btn.getAttribute("data-draw-mode");
         this.startDrawMode(mode);
       });
     });
+    this.drawCancelBtn?.addEventListener("click", () => this.cancelDrawMode());
+    this.finishStreetBtn?.addEventListener("click", () => this.finishStreetDrawing());
+    this.closeDrawerBtn?.addEventListener("click", () => this.closeDrawer());
+    this.saveFeatureBtn?.addEventListener("click", () => this.saveFeatureFromForm());
+    this.deleteSelectedBtn?.addEventListener("click", () => this.deleteSelectedFeature());
 
-    this.drawCancelBtn.addEventListener("click", () => this.cancelDrawMode());
-    this.finishStreetBtn.addEventListener("click", () => this.finishStreetDrawing());
-    this.saveFeatureBtn.addEventListener("click", () => this.saveFeatureFromForm());
-    this.deleteSelectedBtn.addEventListener("click", () => this.deleteSelectedFeature());
+    this.gpxFilesInput?.addEventListener("change", (e) => this.handleGpxFiles(e.target.files));
+    this.pushBtn?.addEventListener("click", () => this.pushToGitHub());
+    this.exportBtn?.addEventListener("click", () => this.exportGeoJsonFile());
 
-    this.gpxFilesInput.addEventListener("change", (e) => this.handleGpxFiles(e.target.files));
-    this.pushBtn.addEventListener("click", () => this.pushToGitHub());
-    this.exportBtn.addEventListener("click", () => this.exportGeoJsonFile());
-
+    // Photo picker modal
     this.openPhotoPickerBtn?.addEventListener("click", () => this.openPhotoPicker());
     this.pickerSearchInput?.addEventListener("input", (e) => this.renderPickerGrid(e.target.value));
     this.pickerReloadBtn?.addEventListener("click", () => this.loadMediaImages(true));
@@ -310,6 +332,7 @@ class TravelMapApp {
       if (e.target === this.pickerModal) this.closePhotoPicker();
     });
 
+    // Lightbox modal
     this.lightboxCloseBtn?.addEventListener("click", () => this.closeLightbox());
     this.lightboxPrevBtn?.addEventListener("click", () => {
       if (this.lbIndex > 0) {
@@ -326,31 +349,21 @@ class TravelMapApp {
     this.lightboxModal?.addEventListener("click", (e) => {
       if (e.target === this.lightboxModal) this.closeLightbox();
     });
+
     document.addEventListener("keydown", (e) => {
       if (e.key !== "Escape") return;
       if (this.lightboxModal && !this.lightboxModal.hidden) {
         this.closeLightbox();
       } else if (this.pickerModal && !this.pickerModal.hidden) {
         this.closePhotoPicker();
+      } else if (this.ghModal && !this.ghModal.hidden) {
+        this.ghModal.hidden = true;
+      } else if (this.profileModal && !this.profileModal.hidden) {
+        this.profileModal.hidden = true;
+      } else if (this.entryDrawer && !this.entryDrawer.hidden) {
+        this.closeDrawer();
       }
     });
-  }
-
-  setMode(mode) {
-    const isEdit = mode === "edit";
-    this.modeTabs.forEach((tab) => {
-      const active = tab.getAttribute("data-mode-tab") === mode;
-      tab.classList.toggle("tmap-btn--active", active);
-      tab.setAttribute("aria-selected", String(active));
-    });
-    this.editorPanel.hidden = !isEdit;
-    this.workspaceEl.classList.toggle("tmap-workspace--with-editor", isEdit);
-    if (!isEdit) {
-      this.cancelDrawMode();
-    }
-    if (this.map) {
-      setTimeout(() => this.map.invalidateSize(), 100);
-    }
   }
 
   async loadInitialData() {
@@ -365,56 +378,71 @@ class TravelMapApp {
     } catch {
       this.collection = normalizeCollection({ type: "FeatureCollection", profiles: {}, features: [] });
     }
-    this.syncProfileSelects();
-    this.updateAnonymousHint();
-    this.renderMapAndLegend();
+    this.syncProfileControls();
+    this.renderMap();
   }
 
-  syncProfileSelects() {
-    const profileNames = Object.keys(this.collection.profiles);
-    if (!profileNames.includes("Jurek")) {
+  getProfileNames() {
+    const names = Object.keys(this.collection.profiles);
+    if (!names.includes("Jurek")) {
       this.collection.profiles.Jurek = { color: "#f97316" };
-      profileNames.unshift("Jurek");
+      names.unshift("Jurek");
     }
-    if (!profileNames.includes("Anonym")) {
+    if (!names.includes("Anonym")) {
       this.collection.profiles.Anonym = { color: "#64748b" };
-      profileNames.push("Anonym");
+      names.push("Anonym");
     }
-
-    const currentActive = this.activeProfileSelect.value || this.activeProfile || "Jurek";
-    this.activeProfileSelect.textContent = "";
-    profileNames.forEach((name) => {
-      const opt = createElement("option", null, name);
-      opt.value = name;
-      this.activeProfileSelect.appendChild(opt);
-    });
-    this.activeProfile = profileNames.includes(currentActive) ? currentActive : "Jurek";
-    this.activeProfileSelect.value = this.activeProfile;
-
-    const currentFilter = this.filterProfileSelect.value || "__ALL__";
-    this.filterProfileSelect.textContent = "";
-    const allOpt = createElement("option", null, "Alle Profile");
-    allOpt.value = "__ALL__";
-    this.filterProfileSelect.appendChild(allOpt);
-    profileNames.forEach((name) => {
-      const opt = createElement("option", null, name);
-      opt.value = name;
-      this.filterProfileSelect.appendChild(opt);
-    });
-    this.filterProfileSelect.value =
-      currentFilter === "__ALL__" || profileNames.includes(currentFilter) ? currentFilter : "__ALL__";
-    this.filters.profile = this.filterProfileSelect.value;
+    return names;
   }
 
-  updateAnonymousHint() {
-    const hasAnonymousOrOther = this.collection.features.some((f) => {
-      const p = f.properties?.profile || "Anonym";
-      return p === "Anonym" || p !== this.activeProfile;
+  syncProfileControls() {
+    const profileNames = this.getProfileNames();
+
+    if (this.activeProfileSelect) {
+      const currentActive = this.activeProfileSelect.value || this.activeProfile || "Jurek";
+      this.activeProfileSelect.textContent = "";
+      profileNames.forEach((name) => {
+        const opt = createElement("option", null, name);
+        opt.value = name;
+        this.activeProfileSelect.appendChild(opt);
+      });
+      this.activeProfile = profileNames.includes(currentActive) ? currentActive : "Jurek";
+      this.activeProfileSelect.value = this.activeProfile;
+    }
+
+    if (this.selectedFilterProfile !== "__ALL__" && !profileNames.includes(this.selectedFilterProfile)) {
+      this.selectedFilterProfile = "__ALL__";
+    }
+    this.renderProfileFilterPills();
+  }
+
+  renderProfileFilterPills() {
+    if (!this.profileFilterPillsEl) return;
+    const profileNames = this.getProfileNames();
+    this.profileFilterPillsEl.textContent = "";
+
+    const allBtn = createElement(
+      "button",
+      `tmap-pill${this.selectedFilterProfile === "__ALL__" ? " is-active" : ""}`,
+      "Alle"
+    );
+    allBtn.type = "button";
+    allBtn.setAttribute("data-profile-pill", "__ALL__");
+    this.profileFilterPillsEl.appendChild(allBtn);
+
+    profileNames.forEach((name) => {
+      const color = this.getProfileColor(name);
+      const isActive = this.selectedFilterProfile === name;
+      const btn = createElement("button", `tmap-pill${isActive ? " is-active" : ""}`);
+      btn.type = "button";
+      btn.setAttribute("data-profile-pill", name);
+
+      const dot = createElement("span", "tmap-pill-dot");
+      dot.style.backgroundColor = color;
+      btn.appendChild(dot);
+      btn.appendChild(document.createTextNode(name));
+      this.profileFilterPillsEl.appendChild(btn);
     });
-    this.anonymousHint.hidden = !(hasAnonymousOrOther || this.filters.hideOthers);
-    this.toggleHideOthersBtn.textContent = this.filters.hideOthers
-      ? "Alle Profile wieder einblenden"
-      : "Fremde/Anonyme Einträge ausblenden";
   }
 
   getFeaturePhotos(feat) {
@@ -450,25 +478,12 @@ class TravelMapApp {
   }
 
   getFilteredFeatures() {
+    if (this.isEditMode || this.selectedFilterProfile === "__ALL__") {
+      return this.collection.features;
+    }
     return this.collection.features.filter((feat) => {
-      const props = feat.properties || {};
-      const profile = props.profile || "Anonym";
-      const category = props.category || (feat.geometry.type === "LineString" ? "street" : "place");
-      const hasPhoto = this.getFeaturePhotos(feat).length > 0;
-
-      if (this.filters.hideOthers && (profile === "Anonym" || profile !== this.activeProfile)) {
-        return false;
-      }
-      if (this.filters.profile !== "__ALL__" && profile !== this.filters.profile) {
-        return false;
-      }
-      if (this.filters.category !== "all" && category !== this.filters.category) {
-        return false;
-      }
-      if (this.filters.photosOnly && !hasPhoto) {
-        return false;
-      }
-      return true;
+      const profile = feat.properties?.profile || "Anonym";
+      return profile === this.selectedFilterProfile;
     });
   }
 
@@ -517,14 +532,12 @@ class TravelMapApp {
     });
   }
 
-  renderMapAndLegend() {
+  renderMap() {
     if (!this.map || !this.featureLayerGroup) {
       return;
     }
     this.featureLayerGroup.clearLayers();
     const visible = this.getFilteredFeatures();
-    this.statsEl.textContent = `${visible.length} von ${this.collection.features.length} Einträgen sichtbar`;
-
     const bounds = [];
 
     visible.forEach((feat) => {
@@ -548,7 +561,9 @@ class TravelMapApp {
               fillOpacity: 0.9
             });
         marker.bindPopup(() => this.buildPopupNode(feat, color));
-        marker.on("click", () => this.selectFeature(feat.id));
+        if (this.isEditMode) {
+          marker.on("click", () => this.selectFeature(feat.id));
+        }
         marker.addTo(this.featureLayerGroup);
         bounds.push([lat, lon]);
       } else if (feat.geometry.type === "LineString") {
@@ -562,7 +577,9 @@ class TravelMapApp {
           opacity: 0.85
         });
         line.bindPopup(() => this.buildPopupNode(feat, color));
-        line.on("click", () => this.selectFeature(feat.id));
+        if (this.isEditMode) {
+          line.on("click", () => this.selectFeature(feat.id));
+        }
         line.addTo(this.featureLayerGroup);
         latLngs.forEach((pt) => bounds.push(pt));
       }
@@ -571,8 +588,6 @@ class TravelMapApp {
     if (bounds.length > 0 && !this.drawMode) {
       this.map.fitBounds(bounds, { padding: [32, 32], maxZoom: 15 });
     }
-
-    this.renderLegend();
   }
 
   buildPopupNode(feat, color) {
@@ -678,16 +693,20 @@ class TravelMapApp {
     this.lightboxImgEl.src = "";
   }
 
-  renderLegend() {
-    this.legendEl.textContent = "";
-    Object.entries(this.collection.profiles).forEach(([name, cfg]) => {
-      const item = createElement("span", "tmap-legend-item");
-      const swatch = createElement("span", "tmap-swatch");
-      swatch.style.backgroundColor = cfg.color || "#2563eb";
-      item.appendChild(swatch);
-      item.appendChild(createElement("span", null, name));
-      this.legendEl.appendChild(item);
-    });
+  openDrawer(headingText) {
+    if (!this.entryDrawer) return;
+    if (this.drawerTitleEl && headingText) {
+      this.drawerTitleEl.textContent = headingText;
+    }
+    this.entryDrawer.hidden = false;
+  }
+
+  closeDrawer() {
+    if (!this.entryDrawer) return;
+    this.entryDrawer.hidden = true;
+    this.cancelDrawMode();
+    this.selectedFeatureId = null;
+    if (this.deleteSelectedBtn) this.deleteSelectedBtn.disabled = true;
   }
 
   renderDraftPhotosList() {
@@ -721,7 +740,7 @@ class TravelMapApp {
       );
       item.appendChild(meta);
 
-      const removeBtn = createElement("button", "tmap-btn tmap-btn--ghost", "Entfernen");
+      const removeBtn = createElement("button", "tmap-pill tmap-pill--ghost", "Entfernen");
       removeBtn.type = "button";
       removeBtn.addEventListener("click", () => {
         this.draftPhotos.splice(index, 1);
@@ -734,10 +753,13 @@ class TravelMapApp {
   }
 
   selectFeature(featureId) {
+    if (!this.isEditMode) return;
+    this.cancelDrawMode();
     this.selectedFeatureId = featureId;
     const feat = this.collection.features.find((f) => f.id === featureId);
-    this.deleteSelectedBtn.disabled = !feat;
+    if (this.deleteSelectedBtn) this.deleteSelectedBtn.disabled = !feat;
     if (!feat) return;
+
     const props = feat.properties || {};
     this.titleInput.value = props.title || "";
     this.categorySelect.value = props.category || (feat.geometry.type === "LineString" ? "street" : "place");
@@ -747,9 +769,11 @@ class TravelMapApp {
     this.draftPhotos = Array.isArray(props.photos) ? props.photos.map((p) => ({ ...p })) : [];
     this.renderDraftPhotosList();
     this.photoInput.value = this.draftPhotos.length > 0 ? "" : (props.photo || "");
+    this.openDrawer("Eintrag bearbeiten");
   }
 
   clearFeatureForm() {
+    if (!this.titleInput) return;
     this.titleInput.value = "";
     this.categorySelect.value = "place";
     this.dateInput.value = new Date().toISOString().slice(0, 10);
@@ -762,15 +786,26 @@ class TravelMapApp {
   startDrawMode(mode) {
     this.cancelDrawMode();
     this.selectedFeatureId = null;
-    this.deleteSelectedBtn.disabled = true;
+    if (this.deleteSelectedBtn) this.deleteSelectedBtn.disabled = true;
+    this.clearFeatureForm();
+    if (this.entryDrawer) this.entryDrawer.hidden = true;
+
     this.drawMode = mode;
-    this.categorySelect.value = mode === "street" ? "street" : "place";
+    this.drawModeButtons.forEach((btn) => {
+      btn.classList.toggle("is-active", btn.getAttribute("data-draw-mode") === mode);
+    });
+    if (this.categorySelect) {
+      this.categorySelect.value = mode === "street" ? "street" : "place";
+    }
+    if (this.drawBannerEl) this.drawBannerEl.hidden = false;
     if (mode === "place") {
-      this.drawHintEl.textContent = "Klicke auf die Karte, um den Ort (Point) zu setzen.";
-      this.finishStreetBtn.hidden = true;
+      if (this.drawHintEl) this.drawHintEl.textContent = "Klicke auf die Karte, um den Ort zu setzen.";
+      if (this.finishStreetBtn) this.finishStreetBtn.hidden = true;
     } else {
-      this.drawHintEl.textContent = "Klicke mehrere Punkte für den Straßenzug. Doppelklick oder „Straßenzug abschließen“ beendet ihn.";
-      this.finishStreetBtn.hidden = false;
+      if (this.drawHintEl) {
+        this.drawHintEl.textContent = "Punkte auf der Karte klicken · Doppelklick oder „Abschließen“.";
+      }
+      if (this.finishStreetBtn) this.finishStreetBtn.hidden = false;
     }
   }
 
@@ -779,8 +814,9 @@ class TravelMapApp {
     this.draftPoints = [];
     this.draftMarker = null;
     this.draftPolyline = null;
-    this.finishStreetBtn.hidden = true;
-    this.drawHintEl.textContent = "Wähle „Ort setzen“ und klicke auf die Karte oder „Straßenzug zeichnen“ und klicke mehrere Punkte.";
+    this.drawModeButtons.forEach((btn) => btn.classList.remove("is-active"));
+    if (this.finishStreetBtn) this.finishStreetBtn.hidden = true;
+    if (this.drawBannerEl) this.drawBannerEl.hidden = true;
     if (this.draftLayerGroup) {
       this.draftLayerGroup.clearLayers();
     }
@@ -800,7 +836,11 @@ class TravelMapApp {
         fillColor: this.getProfileColor(this.activeProfile),
         fillOpacity: 0.9
       }).addTo(this.draftLayerGroup);
-      this.drawHintEl.textContent = `Ort gesetzt (${coord[1]}, ${coord[0]}). Jetzt Titel eintragen und „Eintrag übernehmen“ klicken.`;
+      this.drawMode = null;
+      this.drawModeButtons.forEach((btn) => btn.classList.remove("is-active"));
+      if (this.drawBannerEl) this.drawBannerEl.hidden = true;
+      this.openDrawer("Neuer Ort");
+      this.titleInput?.focus();
     } else if (this.drawMode === "street") {
       this.draftPoints.push(coord);
       const latLngs = this.draftPoints.map(([lo, la]) => [la, lo]);
@@ -813,7 +853,9 @@ class TravelMapApp {
       } else {
         this.draftPolyline.setLatLngs(latLngs);
       }
-      this.drawHintEl.textContent = `${this.draftPoints.length} Punkte erfasst. Weitere Punkte klicken oder abschließen.`;
+      if (this.drawHintEl) {
+        this.drawHintEl.textContent = `${this.draftPoints.length} Punkte · weiter klicken oder „Abschließen“.`;
+      }
     }
   }
 
@@ -826,12 +868,15 @@ class TravelMapApp {
 
   finishStreetDrawing() {
     if (this.draftPoints.length < 2) {
-      this.drawHintEl.textContent = "Bitte mindestens 2 Punkte für einen Straßenzug setzen.";
+      this.showToast("Bitte mindestens 2 Punkte für einen Straßenzug setzen.");
       return;
     }
     this.drawMode = null;
-    this.finishStreetBtn.hidden = true;
-    this.drawHintEl.textContent = `Straßenzug mit ${this.draftPoints.length} Punkten bereit. Titel eintragen und „Eintrag übernehmen“ klicken.`;
+    this.drawModeButtons.forEach((btn) => btn.classList.remove("is-active"));
+    if (this.finishStreetBtn) this.finishStreetBtn.hidden = true;
+    if (this.drawBannerEl) this.drawBannerEl.hidden = true;
+    this.openDrawer("Neuer Straßenzug");
+    this.titleInput?.focus();
   }
 
   getProfileColor(profile) {
@@ -839,25 +884,27 @@ class TravelMapApp {
   }
 
   addProfile() {
-    const name = this.newProfileNameInput.value.trim();
-    const color = this.newProfileColorInput.value || "#2563eb";
+    const name = this.newProfileNameInput?.value.trim() || "";
+    const color = this.newProfileColorInput?.value || "#2563eb";
     if (!name) {
-      this.ghStatusEl.textContent = "Bitte einen Profilnamen eingeben.";
+      this.showToast("Bitte einen Profilnamen eingeben.");
       return;
     }
     this.collection.profiles[name] = { color };
     this.activeProfile = name;
-    this.newProfileNameInput.value = "";
-    this.syncProfileSelects();
-    this.activeProfileSelect.value = name;
-    this.updateAnonymousHint();
-    this.renderMapAndLegend();
+    if (this.newProfileNameInput) this.newProfileNameInput.value = "";
+    this.syncProfileControls();
+    if (this.activeProfileSelect) this.activeProfileSelect.value = name;
+    if (this.profileModal) this.profileModal.hidden = true;
+    this.renderMap();
+    this.showToast(`Profil „${name}“ hinzugefügt.`);
   }
 
   saveFeatureFromForm() {
     const title = this.titleInput.value.trim();
     if (!title) {
-      this.drawHintEl.textContent = "Bitte zuerst einen Titel eingeben.";
+      this.showToast("Bitte zuerst einen Titel eingeben.");
+      this.titleInput.focus();
       return;
     }
 
@@ -872,7 +919,7 @@ class TravelMapApp {
 
     if (this.draftPoints.length > 0) {
       if (category === "street" && this.draftPoints.length < 2) {
-        this.drawHintEl.textContent = "Ein Straßenzug benötigt mindestens 2 Punkte auf der Karte.";
+        this.showToast("Ein Straßenzug benötigt mindestens 2 Punkte auf der Karte.");
         return;
       }
 
@@ -903,9 +950,10 @@ class TravelMapApp {
         properties: props
       };
       this.collection.features.push(newFeat);
-      this.selectedFeatureId = newFeat.id;
-      this.deleteSelectedBtn.disabled = false;
       this.cancelDrawMode();
+      this.selectedFeatureId = null;
+      if (this.entryDrawer) this.entryDrawer.hidden = true;
+      this.showToast("Eintrag übernommen (noch nicht gepusht).");
     } else if (this.selectedFeatureId) {
       const existing = this.collection.features.find((f) => f.id === this.selectedFeatureId);
       if (!existing) return;
@@ -927,28 +975,31 @@ class TravelMapApp {
         delete updatedProps.photos;
       }
       existing.properties = updatedProps;
+      this.selectedFeatureId = null;
+      if (this.entryDrawer) this.entryDrawer.hidden = true;
+      this.showToast("Änderung übernommen (noch nicht gepusht).");
     } else {
-      this.drawHintEl.textContent = "Bitte zuerst einen Ort oder Straßenzug auf der Karte einzeichnen oder einen Eintrag auswählen.";
+      this.showToast("Bitte zuerst einen Ort/Straßenzug einzeichnen oder auf der Karte auswählen.");
       return;
     }
 
-    this.updateAnonymousHint();
-    this.renderMapAndLegend();
+    this.renderMap();
   }
 
   deleteSelectedFeature() {
     if (!this.selectedFeatureId) return;
     this.collection.features = this.collection.features.filter((f) => f.id !== this.selectedFeatureId);
     this.selectedFeatureId = null;
-    this.deleteSelectedBtn.disabled = true;
+    if (this.deleteSelectedBtn) this.deleteSelectedBtn.disabled = true;
     this.clearFeatureForm();
-    this.updateAnonymousHint();
-    this.renderMapAndLegend();
+    if (this.entryDrawer) this.entryDrawer.hidden = true;
+    this.renderMap();
+    this.showToast("Eintrag gelöscht (noch nicht gepusht).");
   }
 
   async handleGpxFiles(fileList) {
     if (!fileList || fileList.length === 0) return;
-    const tolerance = Number.parseFloat(this.gpxToleranceSelect.value) || 0.00005;
+    const tolerance = Number.parseFloat(this.gpxToleranceSelect?.value) || 0.00005;
     const profile = this.activeProfile || "Jurek";
     const color = this.getProfileColor(profile);
     let addedCount = 0;
@@ -961,23 +1012,22 @@ class TravelMapApp {
         this.collection.features.push(...feats);
         addedCount += feats.length;
       } catch (err) {
-        this.pushStatusEl.textContent = `GPX-Fehler (${file.name}): ${err.message}`;
+        this.showToast(`GPX-Fehler (${file.name}): ${err.message}`);
       }
     }
 
     if (addedCount > 0) {
-      this.pushStatusEl.textContent = `${addedCount} GeoJSON-Features aus GPX importiert (Profil: ${profile}).`;
-      this.updateAnonymousHint();
-      this.renderMapAndLegend();
+      this.renderMap();
+      this.showToast(`${addedCount} GPX-Einträge importiert (Profil: ${profile}).`);
     }
     this.gpxFilesInput.value = "";
   }
 
   createMediaClient() {
-    const owner = this.ownerInput.value.trim() || "dumpeldown";
-    const repo = this.repoInput.value.trim() || "jessemail";
-    const branch = this.branchInput.value.trim() || "main";
-    const token = this.tokenInput.value.trim();
+    const owner = this.ownerInput?.value.trim() || "dumpeldown";
+    const repo = this.repoInput?.value.trim() || "jessemail";
+    const branch = this.branchInput?.value.trim() || "main";
+    const token = this.tokenInput?.value.trim() || "";
     const repoKey = `${owner}/${repo}@${branch}:${Boolean(token)}`;
 
     if (!this.mediaClient || this.mediaRepoKey !== repoKey) {
@@ -1195,37 +1245,48 @@ class TravelMapApp {
   createClient() {
     this.persistToken();
     return new GitHubSyncClient({
-      owner: this.ownerInput.value.trim() || "dumpeldown",
-      repo: this.repoInput.value.trim() || "jessemail",
-      branch: this.branchInput.value.trim() || "main",
-      token: this.tokenInput.value.trim(),
+      owner: this.ownerInput?.value.trim() || "dumpeldown",
+      repo: this.repoInput?.value.trim() || "jessemail",
+      branch: this.branchInput?.value.trim() || "main",
+      token: this.tokenInput?.value.trim() || "",
       path: REPO_GEOJSON_PATH
     });
   }
 
   async verifyGitHub() {
-    this.ghStatusEl.textContent = "Prüfe Verbindung...";
+    if (this.ghStatusEl) this.ghStatusEl.textContent = "Prüfe Verbindung...";
     try {
       const info = await this.createClient().verifyConnection();
-      this.ghStatusEl.textContent = `Verbunden mit ${info.fullName} (Push-Recht: ${info.canPush ? "ja" : "unbestätigt/nein"}).`;
+      if (this.ghStatusEl) {
+        this.ghStatusEl.textContent = `Verbunden mit ${info.fullName} (Push-Recht: ${info.canPush ? "ja" : "unbestätigt/nein"}).`;
+      }
     } catch (err) {
-      this.ghStatusEl.textContent = err.message;
+      if (this.ghStatusEl) this.ghStatusEl.textContent = err.message;
     }
   }
 
   async pushToGitHub() {
-    this.pushStatusEl.textContent = "Pushe nach GitHub...";
+    const token = this.tokenInput?.value.trim();
+    if (!token) {
+      if (this.ghModal) this.ghModal.hidden = false;
+      if (this.ghStatusEl) this.ghStatusEl.textContent = "Bitte zuerst einen GitHub PAT eingeben.";
+      this.tokenInput?.focus();
+      return;
+    }
+    this.showToast("Pushe nach GitHub...");
     try {
       const client = this.createClient();
       const res = await client.pushGeoJson(
         this.collection,
-        this.commitMsgInput.value.trim() || "feat(travel): update visited locations and tracks"
+        this.commitMsgInput?.value.trim() || "feat(travel): update visited locations and tracks"
       );
-      this.pushStatusEl.textContent = res.commitUrl
-        ? `Erfolgreich gepusht: ${res.commitUrl}`
-        : "Erfolgreich nach GitHub gepusht.";
+      this.showToast(
+        res.commitSha
+          ? `Erfolgreich gepusht (Commit ${res.commitSha.slice(0, 7)}).`
+          : "Erfolgreich nach GitHub gepusht."
+      );
     } catch (err) {
-      this.pushStatusEl.textContent = err.message;
+      this.showToast(`Push fehlgeschlagen: ${err.message}`);
     }
   }
 
