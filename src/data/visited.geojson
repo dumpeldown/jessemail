@@ -28,36 +28,6 @@
         "notes": "Ausgangspunkt in Kuala Lumpur.",
         "photo": ""
       }
-    },
-    {
-      "type": "Feature",
-      "id": "track-jalan-alor",
-      "geometry": {
-        "type": "LineString",
-        "coordinates": [
-          [
-            101.7077,
-            3.1458
-          ],
-          [
-            101.7084,
-            3.1469
-          ],
-          [
-            101.7091,
-            3.1481
-          ]
-        ]
-      },
-      "properties": {
-        "title": "Jalan Alor Straßenzug",
-        "category": "street",
-        "profile": "Jurek",
-        "color": "#f97316",
-        "date": "2026-10-20",
-        "notes": "Abendspaziergang durch den Straßenzug.",
-        "photo": ""
-      }
     }
   ]
 }
