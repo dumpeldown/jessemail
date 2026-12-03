@@ -3,6 +3,21 @@ import { GitHubSyncClient, normalizeCollection, parseGpxToFeatures } from "./git
 const SESSION_TOKEN_KEY = "jessemail_travel_pat_session";
 const LOCAL_TOKEN_KEY = "jessemail_travel_pat_local";
 const GEOJSON_URL = "/data/visited.geojson";
+const REPO_GEOJSON_PATH = "src/data/visited.geojson";
+
+function sanitizeImageUrl(rawUrl) {
+  const value = String(rawUrl || "").trim();
+  if (!value) return "";
+  try {
+    const parsed = new URL(value, window.location.origin);
+    if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+      return value.startsWith("/") ? value : parsed.href;
+    }
+  } catch {
+    return "";
+  }
+  return "";
+}
 
 function createElement(tag, className, textContent) {
   const el = document.createElement(tag);
@@ -121,7 +136,18 @@ class TravelMapApp {
   }
 
   initMap() {
+    const canvas = this.root.querySelector("#travel-map-canvas");
     if (!window.L) {
+      if (canvas) {
+        canvas.textContent = "";
+        const msg = createElement(
+          "p",
+          "tmap-status",
+          "Karte konnte nicht geladen werden (Leaflet-Bibliothek nicht verfügbar)."
+        );
+        msg.style.padding = "1rem";
+        canvas.appendChild(msg);
+      }
       return;
     }
     this.map = window.L.map("travel-map-canvas", {
@@ -405,10 +431,13 @@ class TravelMapApp {
     if (props.notes) {
       wrap.appendChild(createElement("p", null, props.notes));
     }
-    if (props.photo) {
+    const safePhotoUrl = sanitizeImageUrl(props.photo);
+    if (safePhotoUrl) {
       const img = document.createElement("img");
-      img.src = props.photo;
+      img.src = safePhotoUrl;
       img.alt = props.title || "Foto";
+      img.loading = "lazy";
+      img.referrerPolicy = "no-referrer";
       img.style.maxWidth = "220px";
       img.style.maxHeight = "140px";
       img.style.borderRadius = "6px";
@@ -443,8 +472,18 @@ class TravelMapApp {
     this.photoInput.value = props.photo || "";
   }
 
+  clearFeatureForm() {
+    this.titleInput.value = "";
+    this.categorySelect.value = "place";
+    this.dateInput.value = new Date().toISOString().slice(0, 10);
+    this.notesInput.value = "";
+    this.photoInput.value = "";
+  }
+
   startDrawMode(mode) {
     this.cancelDrawMode();
+    this.selectedFeatureId = null;
+    this.deleteSelectedBtn.disabled = true;
     this.drawMode = mode;
     this.categorySelect.value = mode === "street" ? "street" : "place";
     if (mode === "place") {
@@ -551,10 +590,17 @@ class TravelMapApp {
     const photo = this.photoInput.value.trim();
 
     if (this.draftPoints.length > 0) {
-      const geometry =
-        category === "street" || this.draftPoints.length >= 2
-          ? { type: "LineString", coordinates: [...this.draftPoints] }
-          : { type: "Point", coordinates: this.draftPoints[0] };
+      if (category === "street" && this.draftPoints.length < 2) {
+        this.drawHintEl.textContent = "Ein Straßenzug benötigt mindestens 2 Punkte auf der Karte.";
+        return;
+      }
+
+      const isStreet = this.draftPoints.length >= 2;
+      const geometry = isStreet
+        ? { type: "LineString", coordinates: [...this.draftPoints] }
+        : { type: "Point", coordinates: this.draftPoints[0] };
+      const effectiveCategory = isStreet ? "street" : "place";
+      this.categorySelect.value = effectiveCategory;
 
       const newFeat = {
         type: "Feature",
@@ -562,7 +608,7 @@ class TravelMapApp {
         geometry,
         properties: {
           title,
-          category: geometry.type === "LineString" ? "street" : "place",
+          category: effectiveCategory,
           profile,
           color,
           date,
@@ -577,10 +623,12 @@ class TravelMapApp {
     } else if (this.selectedFeatureId) {
       const existing = this.collection.features.find((f) => f.id === this.selectedFeatureId);
       if (!existing) return;
+      const effectiveCategory = existing.geometry?.type === "LineString" ? "street" : "place";
+      this.categorySelect.value = effectiveCategory;
       existing.properties = {
         ...existing.properties,
         title,
-        category,
+        category: effectiveCategory,
         profile,
         color,
         date,
@@ -601,6 +649,7 @@ class TravelMapApp {
     this.collection.features = this.collection.features.filter((f) => f.id !== this.selectedFeatureId);
     this.selectedFeatureId = null;
     this.deleteSelectedBtn.disabled = true;
+    this.clearFeatureForm();
     this.updateAnonymousHint();
     this.renderMapAndLegend();
   }
@@ -615,7 +664,8 @@ class TravelMapApp {
     for (const file of fileList) {
       try {
         const xml = await file.text();
-        const feats = parseGpxToFeatures(xml, { profile, color, tolerance });
+        const fallbackName = file.name.replace(/\.gpx$/i, "") || "GPX Import";
+        const feats = parseGpxToFeatures(xml, { profile, color, tolerance, fallbackName });
         this.collection.features.push(...feats);
         addedCount += feats.length;
       } catch (err) {
@@ -638,7 +688,7 @@ class TravelMapApp {
       repo: this.repoInput.value.trim() || "jessemail",
       branch: this.branchInput.value.trim() || "main",
       token: this.tokenInput.value.trim(),
-      path: GEOJSON_URL.replace(/^\/+/, "src/")
+      path: REPO_GEOJSON_PATH
     });
   }
 
