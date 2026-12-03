@@ -1,0 +1,63 @@
+{
+  "type": "FeatureCollection",
+  "profiles": {
+    "Jurek": {
+      "color": "#f97316"
+    },
+    "Anonym": {
+      "color": "#64748b"
+    }
+  },
+  "features": [
+    {
+      "type": "Feature",
+      "id": "loc-kl-central",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          101.6869,
+          3.1338
+        ]
+      },
+      "properties": {
+        "title": "KL Sentral",
+        "category": "place",
+        "profile": "Jurek",
+        "color": "#f97316",
+        "date": "2026-10-19",
+        "notes": "Ausgangspunkt in Kuala Lumpur.",
+        "photo": ""
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "track-jalan-alor",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            101.7077,
+            3.1458
+          ],
+          [
+            101.7084,
+            3.1469
+          ],
+          [
+            101.7091,
+            3.1481
+          ]
+        ]
+      },
+      "properties": {
+        "title": "Jalan Alor Straßenzug",
+        "category": "street",
+        "profile": "Jurek",
+        "color": "#f97316",
+        "date": "2026-10-20",
+        "notes": "Abendspaziergang durch den Straßenzug.",
+        "photo": ""
+      }
+    }
+  ]
+}

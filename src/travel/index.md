@@ -1,13 +1,14 @@
 ---
 layout: layouts/base.njk
 title: Travel Journal
+description: Reiseberichte und gesammelte Orte & Tracks auf der Karte.
 date: 2026-03-14T00:26:00.000+01:00
 tags: []
 ---
 
-# Travel Diary
+# Travel Journal
 
-Follow our adventures around the world.
+Hier findest du Reiseberichte sowie die interaktive [Reisekarte & Track-Editor](/travel/map/) mit Orten, Straßenzügen und GPX-Tracks.
 
 ## Where we have been lately
 

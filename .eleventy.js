@@ -158,8 +158,10 @@ function renderOptimizedImage(attrs) {
 }
 
 module.exports = function(eleventyConfig) {
-  // Nur CSS/statische Assets kopieren; Roh-Uploads in src/assets/img/uploads werden optimiert ausgegeben
+  // CSS/JS/GeoJSON/statische Assets kopieren; Roh-Uploads in src/assets/img/uploads werden optimiert ausgegeben
   eleventyConfig.addPassthroughCopy("src/assets/css");
+  eleventyConfig.addPassthroughCopy("src/assets/js");
+  eleventyConfig.addPassthroughCopy("src/data");
   eleventyConfig.addPassthroughCopy("CNAME");
 
   eleventyConfig.amendLibrary("md", (mdLib) => {
