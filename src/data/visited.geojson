@@ -1,25 +1,15 @@
 {
   "type": "FeatureCollection",
-  "profiles": [
-    {
+  "profiles": {
+    "Jurek": {
       "id": "jurek",
-      "name": "Jurek",
       "color": "#f97316"
     }
-  ],
+  },
   "features": [
     {
       "type": "Feature",
-      "properties": {
-        "id": "feat-1c04e1a6-8def-4d66-9f71-114d084ec951",
-        "name": "Planetarium",
-        "category": "street",
-        "visitedAt": "2026-11-29",
-        "notes": "",
-        "profileId": "jurek",
-        "profileName": "Jurek",
-        "profileColor": "#f97316"
-      },
+      "id": "feat-1c04e1a6-8def-4d66-9f71-114d084ec951",
       "geometry": {
         "type": "LineString",
         "coordinates": [
@@ -212,10 +202,26 @@
             3.133693
           ]
         ]
+      },
+      "properties": {
+        "id": "feat-1c04e1a6-8def-4d66-9f71-114d084ec951",
+        "name": "Planetarium",
+        "category": "street",
+        "visitedAt": "2026-11-29",
+        "notes": "",
+        "profileId": "jurek",
+        "profileName": "Jurek",
+        "profileColor": "#f97316",
+        "title": "Planetarium",
+        "profile": "Jurek",
+        "color": "#f97316",
+        "date": "2026-11-29",
+        "photo": ""
       }
     },
     {
       "type": "Feature",
+      "id": "feat-d3b5b49b-544b-43a3-bd52-fe85927571ff",
       "geometry": {
         "type": "LineString",
         "coordinates": [
@@ -809,11 +815,17 @@
         "notes": "GPX-Track (1252 -> 145 Punkte)",
         "profileId": "jurek",
         "profileName": "Jurek",
-        "profileColor": "#f97316"
+        "profileColor": "#f97316",
+        "title": "Bukit Kiara",
+        "profile": "Jurek",
+        "color": "#f97316",
+        "date": "2026-11-13",
+        "photo": ""
       }
     },
     {
       "type": "Feature",
+      "id": "feat-f2a1389d-f4b0-4059-929a-1b78587e3ab3",
       "geometry": {
         "type": "LineString",
         "coordinates": [
@@ -1431,11 +1443,17 @@
         "notes": "GPX-Track (1061 -> 151 Punkte)",
         "profileId": "jurek",
         "profileName": "Jurek",
-        "profileColor": "#f97316"
+        "profileColor": "#f97316",
+        "title": "Afternoon Run",
+        "profile": "Jurek",
+        "color": "#f97316",
+        "date": "2026-11-06",
+        "photo": ""
       }
     },
     {
       "type": "Feature",
+      "id": "feat-1008d936-d4cc-4549-a48a-210b6f0fb0f9",
       "geometry": {
         "type": "LineString",
         "coordinates": [
@@ -3573,11 +3591,17 @@
         "notes": "GPX-Track (5713 -> 531 Punkte)",
         "profileId": "jurek",
         "profileName": "Jurek",
-        "profileColor": "#f97316"
+        "profileColor": "#f97316",
+        "title": "Unicorn Trail Penang 🦄",
+        "profile": "Jurek",
+        "color": "#f97316",
+        "date": "2026-11-07",
+        "photo": ""
       }
     },
     {
       "type": "Feature",
+      "id": "feat-17f6fded-edeb-4304-9557-49115483c448",
       "geometry": {
         "type": "LineString",
         "coordinates": [
@@ -3727,11 +3751,17 @@
         "notes": "GPX-Track (245 -> 34 Punkte)",
         "profileId": "jurek",
         "profileName": "Jurek",
-        "profileColor": "#f97316"
+        "profileColor": "#f97316",
+        "title": "Night Walk",
+        "profile": "Jurek",
+        "color": "#f97316",
+        "date": "2026-11-12",
+        "photo": ""
       }
     },
     {
       "type": "Feature",
+      "id": "feat-40513897-ac72-43c3-a041-d7c8a0f346af",
       "geometry": {
         "type": "LineString",
         "coordinates": [
@@ -4325,11 +4355,17 @@
         "notes": "GPX-Track (1252 -> 145 Punkte)",
         "profileId": "jurek",
         "profileName": "Jurek",
-        "profileColor": "#f97316"
+        "profileColor": "#f97316",
+        "title": "Bukit Kiara",
+        "profile": "Jurek",
+        "color": "#f97316",
+        "date": "2026-11-13",
+        "photo": ""
       }
     },
     {
       "type": "Feature",
+      "id": "feat-e449fd1d-294c-4ee3-b0b0-df9a8a51c5fc",
       "geometry": {
         "type": "LineString",
         "coordinates": [
@@ -4787,11 +4823,17 @@
         "notes": "GPX-Track (808 -> 111 Punkte)",
         "profileId": "jurek",
         "profileName": "Jurek",
-        "profileColor": "#f97316"
+        "profileColor": "#f97316",
+        "title": "Afternoon Run",
+        "profile": "Jurek",
+        "color": "#f97316",
+        "date": "2026-11-18",
+        "photo": ""
       }
     },
     {
       "type": "Feature",
+      "id": "feat-f8641f70-92dd-42db-b66b-d0725d270d16",
       "geometry": {
         "type": "LineString",
         "coordinates": [
@@ -5561,11 +5603,17 @@
         "notes": "GPX-Track (1658 -> 189 Punkte)",
         "profileId": "jurek",
         "profileName": "Jurek",
-        "profileColor": "#f97316"
+        "profileColor": "#f97316",
+        "title": "Bukit Tampin",
+        "profile": "Jurek",
+        "color": "#f97316",
+        "date": "2026-11-21",
+        "photo": ""
       }
     },
     {
       "type": "Feature",
+      "id": "feat-4024a61e-41f2-4cd3-9df9-fbebe9c29fda",
       "geometry": {
         "type": "LineString",
         "coordinates": [
@@ -5811,11 +5859,17 @@
         "notes": "GPX-Track (604 -> 58 Punkte)",
         "profileId": "jurek",
         "profileName": "Jurek",
-        "profileColor": "#f97316"
+        "profileColor": "#f97316",
+        "title": "Taman Jaya Park Walk",
+        "profile": "Jurek",
+        "color": "#f97316",
+        "date": "2026-11-25",
+        "photo": ""
       }
     },
     {
       "type": "Feature",
+      "id": "feat-d1205f47-e797-4455-8c5c-341296f80e31",
       "geometry": {
         "type": "LineString",
         "coordinates": [
@@ -6133,11 +6187,17 @@
         "notes": "GPX-Track (583 -> 76 Punkte)",
         "profileId": "jurek",
         "profileName": "Jurek",
-        "profileColor": "#f97316"
+        "profileColor": "#f97316",
+        "title": "Explorer",
+        "profile": "Jurek",
+        "color": "#f97316",
+        "date": "2026-11-25",
+        "photo": ""
       }
     },
     {
       "type": "Feature",
+      "id": "feat-a335e320-f084-4607-8822-bf03e1009ea9",
       "geometry": {
         "type": "LineString",
         "coordinates": [
@@ -7607,21 +7667,17 @@
         "notes": "GPX-Track (4647 -> 364 Punkte)",
         "profileId": "jurek",
         "profileName": "Jurek",
-        "profileColor": "#f97316"
+        "profileColor": "#f97316",
+        "title": "The World Record Attempt at Doing Nothing with Alvin Lau",
+        "profile": "Jurek",
+        "color": "#f97316",
+        "date": "2026-11-28",
+        "photo": ""
       }
     },
     {
       "type": "Feature",
-      "properties": {
-        "id": "feat-de23468c-77d4-4aed-b7bf-1d48fbed7e7c",
-        "name": "Kampung Baru to Ombak",
-        "category": "street",
-        "visitedAt": "2026-11-30",
-        "notes": "",
-        "profileId": "jurek",
-        "profileName": "Jurek",
-        "profileColor": "#f97316"
-      },
+      "id": "feat-de23468c-77d4-4aed-b7bf-1d48fbed7e7c",
       "geometry": {
         "type": "LineString",
         "coordinates": [
@@ -7698,20 +7754,26 @@
             3.156603
           ]
         ]
-      }
-    },
-    {
-      "type": "Feature",
+      },
       "properties": {
-        "id": "feat-ef9636e6-15cb-484e-881e-ee533807d4f4",
-        "name": "KLCC to Bukit Bintang",
+        "id": "feat-de23468c-77d4-4aed-b7bf-1d48fbed7e7c",
+        "name": "Kampung Baru to Ombak",
         "category": "street",
         "visitedAt": "2026-11-30",
         "notes": "",
         "profileId": "jurek",
         "profileName": "Jurek",
-        "profileColor": "#f97316"
-      },
+        "profileColor": "#f97316",
+        "title": "Kampung Baru to Ombak",
+        "profile": "Jurek",
+        "color": "#f97316",
+        "date": "2026-11-30",
+        "photo": ""
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "feat-ef9636e6-15cb-484e-881e-ee533807d4f4",
       "geometry": {
         "type": "LineString",
         "coordinates": [
@@ -7784,20 +7846,26 @@
             3.144837
           ]
         ]
-      }
-    },
-    {
-      "type": "Feature",
+      },
       "properties": {
-        "id": "feat-597c7e8a-66e6-4156-bea3-da270e346c89",
-        "name": "Bukit Bintang to LaLaport",
+        "id": "feat-ef9636e6-15cb-484e-881e-ee533807d4f4",
+        "name": "KLCC to Bukit Bintang",
         "category": "street",
         "visitedAt": "2026-11-30",
         "notes": "",
         "profileId": "jurek",
         "profileName": "Jurek",
-        "profileColor": "#f97316"
-      },
+        "profileColor": "#f97316",
+        "title": "KLCC to Bukit Bintang",
+        "profile": "Jurek",
+        "color": "#f97316",
+        "date": "2026-11-30",
+        "photo": ""
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "feat-597c7e8a-66e6-4156-bea3-da270e346c89",
       "geometry": {
         "type": "LineString",
         "coordinates": [
@@ -7822,20 +7890,26 @@
             3.140832
           ]
         ]
-      }
-    },
-    {
-      "type": "Feature",
+      },
       "properties": {
-        "id": "feat-675b84a8-7f08-411d-9838-8d02204bf568",
-        "name": "Dang Wangi",
+        "id": "feat-597c7e8a-66e6-4156-bea3-da270e346c89",
+        "name": "Bukit Bintang to LaLaport",
         "category": "street",
         "visitedAt": "2026-11-30",
         "notes": "",
         "profileId": "jurek",
         "profileName": "Jurek",
-        "profileColor": "#f97316"
-      },
+        "profileColor": "#f97316",
+        "title": "Bukit Bintang to LaLaport",
+        "profile": "Jurek",
+        "color": "#f97316",
+        "date": "2026-11-30",
+        "photo": ""
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "feat-675b84a8-7f08-411d-9838-8d02204bf568",
       "geometry": {
         "type": "LineString",
         "coordinates": [
@@ -7860,20 +7934,26 @@
             3.156689
           ]
         ]
-      }
-    },
-    {
-      "type": "Feature",
+      },
       "properties": {
-        "id": "feat-592beda9-500b-450f-aaa0-bb64ba823adf",
-        "name": "Bangsar Walk",
+        "id": "feat-675b84a8-7f08-411d-9838-8d02204bf568",
+        "name": "Dang Wangi",
         "category": "street",
         "visitedAt": "2026-11-30",
         "notes": "",
         "profileId": "jurek",
         "profileName": "Jurek",
-        "profileColor": "#f97316"
-      },
+        "profileColor": "#f97316",
+        "title": "Dang Wangi",
+        "profile": "Jurek",
+        "color": "#f97316",
+        "date": "2026-11-30",
+        "photo": ""
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "feat-592beda9-500b-450f-aaa0-bb64ba823adf",
       "geometry": {
         "type": "LineString",
         "coordinates": [
@@ -8034,20 +8114,26 @@
             3.127689
           ]
         ]
-      }
-    },
-    {
-      "type": "Feature",
+      },
       "properties": {
-        "id": "feat-0239d367-520b-4263-8b47-0af43bdfd891",
-        "name": "Chow Kit",
+        "id": "feat-592beda9-500b-450f-aaa0-bb64ba823adf",
+        "name": "Bangsar Walk",
         "category": "street",
         "visitedAt": "2026-11-30",
         "notes": "",
         "profileId": "jurek",
         "profileName": "Jurek",
-        "profileColor": "#f97316"
-      },
+        "profileColor": "#f97316",
+        "title": "Bangsar Walk",
+        "profile": "Jurek",
+        "color": "#f97316",
+        "date": "2026-11-30",
+        "photo": ""
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "feat-0239d367-520b-4263-8b47-0af43bdfd891",
       "geometry": {
         "type": "LineString",
         "coordinates": [
@@ -8092,20 +8178,26 @@
             3.161141
           ]
         ]
-      }
-    },
-    {
-      "type": "Feature",
+      },
       "properties": {
-        "id": "feat-6af7a0b1-2b5a-4c6c-8355-1d934be25490",
-        "name": "Bukit Bintang Walk",
+        "id": "feat-0239d367-520b-4263-8b47-0af43bdfd891",
+        "name": "Chow Kit",
         "category": "street",
         "visitedAt": "2026-11-30",
         "notes": "",
         "profileId": "jurek",
         "profileName": "Jurek",
-        "profileColor": "#f97316"
-      },
+        "profileColor": "#f97316",
+        "title": "Chow Kit",
+        "profile": "Jurek",
+        "color": "#f97316",
+        "date": "2026-11-30",
+        "photo": ""
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "feat-6af7a0b1-2b5a-4c6c-8355-1d934be25490",
       "geometry": {
         "type": "LineString",
         "coordinates": [
@@ -8134,20 +8226,26 @@
             3.146629
           ]
         ]
-      }
-    },
-    {
-      "type": "Feature",
+      },
       "properties": {
-        "id": "feat-25657209-aef5-46b1-95d7-c000885fb713",
-        "name": "Sogo",
+        "id": "feat-6af7a0b1-2b5a-4c6c-8355-1d934be25490",
+        "name": "Bukit Bintang Walk",
         "category": "street",
         "visitedAt": "2026-11-30",
         "notes": "",
         "profileId": "jurek",
         "profileName": "Jurek",
-        "profileColor": "#f97316"
-      },
+        "profileColor": "#f97316",
+        "title": "Bukit Bintang Walk",
+        "profile": "Jurek",
+        "color": "#f97316",
+        "date": "2026-11-30",
+        "photo": ""
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "feat-25657209-aef5-46b1-95d7-c000885fb713",
       "geometry": {
         "type": "LineString",
         "coordinates": [
@@ -8192,20 +8290,26 @@
             3.155649
           ]
         ]
-      }
-    },
-    {
-      "type": "Feature",
+      },
       "properties": {
-        "id": "feat-a44a3395-4c5d-481b-9d0d-e8a42e28bf4c",
-        "name": "Bangsar South",
+        "id": "feat-25657209-aef5-46b1-95d7-c000885fb713",
+        "name": "Sogo",
         "category": "street",
         "visitedAt": "2026-11-30",
         "notes": "",
         "profileId": "jurek",
         "profileName": "Jurek",
-        "profileColor": "#f97316"
-      },
+        "profileColor": "#f97316",
+        "title": "Sogo",
+        "profile": "Jurek",
+        "color": "#f97316",
+        "date": "2026-11-30",
+        "photo": ""
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "feat-a44a3395-4c5d-481b-9d0d-e8a42e28bf4c",
       "geometry": {
         "type": "LineString",
         "coordinates": [
@@ -8294,20 +8398,26 @@
             3.115466
           ]
         ]
-      }
-    },
-    {
-      "type": "Feature",
+      },
       "properties": {
-        "id": "feat-e479baaf-5630-409d-a6f1-2e44c22c964b",
-        "name": "Cameron Highlands",
+        "id": "feat-a44a3395-4c5d-481b-9d0d-e8a42e28bf4c",
+        "name": "Bangsar South",
         "category": "street",
         "visitedAt": "2026-11-30",
         "notes": "",
         "profileId": "jurek",
         "profileName": "Jurek",
-        "profileColor": "#f97316"
-      },
+        "profileColor": "#f97316",
+        "title": "Bangsar South",
+        "profile": "Jurek",
+        "color": "#f97316",
+        "date": "2026-11-30",
+        "photo": ""
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "feat-e479baaf-5630-409d-a6f1-2e44c22c964b",
       "geometry": {
         "type": "LineString",
         "coordinates": [
@@ -8380,20 +8490,26 @@
             4.462749
           ]
         ]
-      }
-    },
-    {
-      "type": "Feature",
+      },
       "properties": {
-        "id": "feat-e7e31e65-a581-4c6b-b9dc-d57a864a586a",
-        "name": "Malacca",
+        "id": "feat-e479baaf-5630-409d-a6f1-2e44c22c964b",
+        "name": "Cameron Highlands",
         "category": "street",
         "visitedAt": "2026-11-30",
         "notes": "",
         "profileId": "jurek",
         "profileName": "Jurek",
-        "profileColor": "#f97316"
-      },
+        "profileColor": "#f97316",
+        "title": "Cameron Highlands",
+        "profile": "Jurek",
+        "color": "#f97316",
+        "date": "2026-11-30",
+        "photo": ""
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "feat-e7e31e65-a581-4c6b-b9dc-d57a864a586a",
       "geometry": {
         "type": "LineString",
         "coordinates": [
@@ -8778,20 +8894,26 @@
             2.192295
           ]
         ]
-      }
-    },
-    {
-      "type": "Feature",
+      },
       "properties": {
-        "id": "feat-902780b9-dda7-4a0b-ab21-5e2599cf18f0",
-        "name": "Short Lunch Walk",
+        "id": "feat-e7e31e65-a581-4c6b-b9dc-d57a864a586a",
+        "name": "Malacca",
         "category": "street",
         "visitedAt": "2026-11-30",
         "notes": "",
         "profileId": "jurek",
         "profileName": "Jurek",
-        "profileColor": "#f97316"
-      },
+        "profileColor": "#f97316",
+        "title": "Malacca",
+        "profile": "Jurek",
+        "color": "#f97316",
+        "date": "2026-11-30",
+        "photo": ""
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "feat-902780b9-dda7-4a0b-ab21-5e2599cf18f0",
       "geometry": {
         "type": "LineString",
         "coordinates": [
@@ -8828,20 +8950,26 @@
             3.10067
           ]
         ]
-      }
-    },
-    {
-      "type": "Feature",
+      },
       "properties": {
-        "id": "feat-a418fe65-f6e7-4091-a46d-d424e7925d1f",
-        "name": "Longer Lunch Walk",
+        "id": "feat-902780b9-dda7-4a0b-ab21-5e2599cf18f0",
+        "name": "Short Lunch Walk",
         "category": "street",
         "visitedAt": "2026-11-30",
         "notes": "",
         "profileId": "jurek",
         "profileName": "Jurek",
-        "profileColor": "#f97316"
-      },
+        "profileColor": "#f97316",
+        "title": "Short Lunch Walk",
+        "profile": "Jurek",
+        "color": "#f97316",
+        "date": "2026-11-30",
+        "photo": ""
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "feat-a418fe65-f6e7-4091-a46d-d424e7925d1f",
       "geometry": {
         "type": "LineString",
         "coordinates": [
@@ -8870,20 +8998,26 @@
             3.099459
           ]
         ]
-      }
-    },
-    {
-      "type": "Feature",
+      },
       "properties": {
-        "id": "feat-5bb20c24-2dab-4ae5-9227-62b0c9495083",
-        "name": "Bangsar Village",
+        "id": "feat-a418fe65-f6e7-4091-a46d-d424e7925d1f",
+        "name": "Longer Lunch Walk",
         "category": "street",
         "visitedAt": "2026-11-30",
         "notes": "",
         "profileId": "jurek",
         "profileName": "Jurek",
-        "profileColor": "#f97316"
-      },
+        "profileColor": "#f97316",
+        "title": "Longer Lunch Walk",
+        "profile": "Jurek",
+        "color": "#f97316",
+        "date": "2026-11-30",
+        "photo": ""
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "feat-5bb20c24-2dab-4ae5-9227-62b0c9495083",
       "geometry": {
         "type": "LineString",
         "coordinates": [
@@ -8940,6 +9074,21 @@
             3.12863
           ]
         ]
+      },
+      "properties": {
+        "id": "feat-5bb20c24-2dab-4ae5-9227-62b0c9495083",
+        "name": "Bangsar Village",
+        "category": "street",
+        "visitedAt": "2026-11-30",
+        "notes": "",
+        "profileId": "jurek",
+        "profileName": "Jurek",
+        "profileColor": "#f97316",
+        "title": "Bangsar Village",
+        "profile": "Jurek",
+        "color": "#f97316",
+        "date": "2026-11-30",
+        "photo": ""
       }
     }
   ]
