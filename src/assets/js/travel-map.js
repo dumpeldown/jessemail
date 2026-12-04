@@ -1,4 +1,4 @@
-import { GitHubMediaClient, GitHubSyncClient, normalizeCollection, parseGpxToFeatures } from "./github-sync.js";
+import { GitHubMediaClient, GitHubSyncClient, normalizeCollection, parseGpxToFeatures, slugifyProfileId } from "./github-sync.js";
 
 const SESSION_TOKEN_KEY = "jessemail_travel_pat_session";
 const LOCAL_TOKEN_KEY = "jessemail_travel_pat_local";
@@ -382,16 +382,54 @@ class TravelMapApp {
     this.renderMap();
   }
 
+  resolveFeatureProfileName(feat) {
+    const props = feat?.properties || {};
+    const rawName =
+      (typeof props.profileName === "string" && props.profileName.trim()) ||
+      (typeof props.profile === "string" && props.profile.trim()) ||
+      "";
+    const rawId = typeof props.profileId === "string" && props.profileId.trim()
+      ? slugifyProfileId(props.profileId.trim())
+      : "";
+
+    if (rawName && this.collection.profiles[rawName]) {
+      return rawName;
+    }
+
+    if (rawId) {
+      const matchedEntry = Object.entries(this.collection.profiles).find(
+        ([name, cfg]) => slugifyProfileId(cfg?.id || name) === rawId
+      );
+      if (matchedEntry) {
+        return matchedEntry[0];
+      }
+    }
+
+    if (rawName) {
+      return rawName;
+    }
+    if (props.profileId && String(props.profileId).trim()) {
+      return String(props.profileId).trim();
+    }
+    return "Anonym";
+  }
+
   getProfileNames() {
     const names = Object.keys(this.collection.profiles);
-    if (!names.includes("Jurek")) {
-      this.collection.profiles.Jurek = { color: "#f97316" };
+    const hasAnonymousFeatures = this.collection.features.some(
+      (f) => this.resolveFeatureProfileName(f) === "Anonym"
+    );
+
+    if (!names.includes("Jurek") && names.length === 0) {
+      this.collection.profiles.Jurek = { id: "jurek", color: "#f97316" };
       names.unshift("Jurek");
     }
-    if (!names.includes("Anonym")) {
-      this.collection.profiles.Anonym = { color: "#64748b" };
+
+    if (hasAnonymousFeatures && !names.includes("Anonym")) {
+      this.collection.profiles.Anonym = { id: "anonym", color: "#64748b" };
       names.push("Anonym");
     }
+
     return names;
   }
 
@@ -399,14 +437,16 @@ class TravelMapApp {
     const profileNames = this.getProfileNames();
 
     if (this.activeProfileSelect) {
-      const currentActive = this.activeProfileSelect.value || this.activeProfile || "Jurek";
+      const currentActive = this.activeProfileSelect.value || this.activeProfile || profileNames[0] || "Jurek";
       this.activeProfileSelect.textContent = "";
       profileNames.forEach((name) => {
         const opt = createElement("option", null, name);
         opt.value = name;
         this.activeProfileSelect.appendChild(opt);
       });
-      this.activeProfile = profileNames.includes(currentActive) ? currentActive : "Jurek";
+      this.activeProfile = profileNames.includes(currentActive)
+        ? currentActive
+        : (profileNames.includes("Jurek") ? "Jurek" : (profileNames[0] || "Jurek"));
       this.activeProfileSelect.value = this.activeProfile;
     }
 
@@ -482,17 +522,21 @@ class TravelMapApp {
       return this.collection.features;
     }
     return this.collection.features.filter((feat) => {
-      const profile = feat.properties?.profile || "Anonym";
+      const profile = this.resolveFeatureProfileName(feat);
       return profile === this.selectedFilterProfile;
     });
   }
 
   getFeatureColor(feat) {
-    const profile = feat.properties?.profile || "Anonym";
-    if (feat.properties?.color) {
-      return feat.properties.color;
+    const props = feat?.properties || {};
+    const profile = this.resolveFeatureProfileName(feat);
+    if (typeof props.profileColor === "string" && props.profileColor.trim()) {
+      return props.profileColor.trim();
     }
-    return this.collection.profiles[profile]?.color || "#2563eb";
+    if (typeof props.color === "string" && props.color.trim()) {
+      return props.color.trim();
+    }
+    return this.getProfileColor(profile);
   }
 
   createPhotoMarkerIcon(photos, locationName, color) {
@@ -550,7 +594,7 @@ class TravelMapApp {
         if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
         const marker = photos.length > 0
           ? window.L.marker([lat, lon], {
-              icon: this.createPhotoMarkerIcon(photos, props.title || "Ort", color)
+              icon: this.createPhotoMarkerIcon(photos, props.title || props.name || "Ort", color)
             })
           : window.L.circleMarker([lat, lon], {
               radius: 8,
@@ -593,7 +637,8 @@ class TravelMapApp {
   buildPopupNode(feat, color) {
     const props = feat.properties || {};
     const photos = this.getFeaturePhotos(feat);
-    const locationName = props.title || "Eintrag";
+    const locationName = props.title || props.name || "Eintrag";
+    const profileName = this.resolveFeatureProfileName(feat);
 
     const wrap = createElement("div", "tmap-popup");
     let badgeText = props.category === "street" ? "Straßenzug" : "Ort";
@@ -609,15 +654,16 @@ class TravelMapApp {
     const meta = createElement(
       "div",
       null,
-      `Profil: ${props.profile || "Anonym"} · Typ: ${props.category === "street" ? "Straßenzug" : "Ort"}`
+      `Profil: ${profileName} · Typ: ${props.category === "street" ? "Straßenzug" : "Ort"}`
     );
     meta.style.color = color;
     wrap.appendChild(title);
     wrap.appendChild(createElement("br"));
     wrap.appendChild(meta);
 
-    if (props.date) {
-      wrap.appendChild(createElement("div", null, `Datum: ${props.date}`));
+    const displayDate = props.date || props.visitedAt || "";
+    if (displayDate) {
+      wrap.appendChild(createElement("div", null, `Datum: ${displayDate}`));
     }
     if (props.notes) {
       wrap.appendChild(createElement("p", null, props.notes));
@@ -761,9 +807,17 @@ class TravelMapApp {
     if (!feat) return;
 
     const props = feat.properties || {};
-    this.titleInput.value = props.title || "";
+    const resolvedProfile = this.resolveFeatureProfileName(feat);
+    if (this.collection.profiles[resolvedProfile]) {
+      this.activeProfile = resolvedProfile;
+      if (this.activeProfileSelect) {
+        this.activeProfileSelect.value = resolvedProfile;
+      }
+    }
+
+    this.titleInput.value = props.title || props.name || "";
     this.categorySelect.value = props.category || (feat.geometry.type === "LineString" ? "street" : "place");
-    this.dateInput.value = props.date || new Date().toISOString().slice(0, 10);
+    this.dateInput.value = props.date || props.visitedAt || new Date().toISOString().slice(0, 10);
     this.notesInput.value = props.notes || "";
 
     this.draftPhotos = Array.isArray(props.photos) ? props.photos.map((p) => ({ ...p })) : [];
@@ -799,7 +853,7 @@ class TravelMapApp {
     }
     if (this.drawBannerEl) this.drawBannerEl.hidden = false;
     if (mode === "place") {
-      if (this.drawHintEl) this.drawHintEl.textContent = "Klicke auf die Karte, um den Ort zu setzen.";
+      if (this.drawHintEl) this.drawHintEl.textContent = "Klicke auf die Karte, um den Ort (Point) zu setzen.";
       if (this.finishStreetBtn) this.finishStreetBtn.hidden = true;
     } else {
       if (this.drawHintEl) {
@@ -880,7 +934,18 @@ class TravelMapApp {
   }
 
   getProfileColor(profile) {
-    return this.collection.profiles[profile]?.color || "#2563eb";
+    if (this.collection.profiles[profile]?.color) {
+      return this.collection.profiles[profile].color;
+    }
+    const slug = slugifyProfileId(profile);
+    const matched = Object.entries(this.collection.profiles).find(
+      ([name, cfg]) => slugifyProfileId(cfg?.id || name) === slug
+    );
+    return matched?.[1]?.color || "#2563eb";
+  }
+
+  getProfileId(profile) {
+    return this.collection.profiles[profile]?.id || slugifyProfileId(profile) || "anonym";
   }
 
   addProfile() {
@@ -890,7 +955,8 @@ class TravelMapApp {
       this.showToast("Bitte einen Profilnamen eingeben.");
       return;
     }
-    this.collection.profiles[name] = { color };
+    const id = slugifyProfileId(name) || `profile-${Date.now()}`;
+    this.collection.profiles[name] = { id, color };
     this.activeProfile = name;
     if (this.newProfileNameInput) this.newProfileNameInput.value = "";
     this.syncProfileControls();
@@ -909,6 +975,7 @@ class TravelMapApp {
     }
 
     const profile = this.activeProfile || "Jurek";
+    const profileId = this.getProfileId(profile);
     const color = this.getProfileColor(profile);
     const category = this.categorySelect.value === "street" ? "street" : "place";
     const date = this.dateInput.value || new Date().toISOString().slice(0, 10);
@@ -932,10 +999,15 @@ class TravelMapApp {
 
       const props = {
         title,
+        name: title,
         category: effectiveCategory,
         profile,
+        profileId,
+        profileName: profile,
         color,
+        profileColor: color,
         date,
+        visitedAt: date,
         notes,
         photo: primaryPhoto
       };
@@ -962,10 +1034,15 @@ class TravelMapApp {
       const updatedProps = {
         ...existing.properties,
         title,
+        name: title,
         category: effectiveCategory,
         profile,
+        profileId,
+        profileName: profile,
         color,
+        profileColor: color,
         date,
+        visitedAt: date,
         notes,
         photo: primaryPhoto
       };
@@ -983,6 +1060,7 @@ class TravelMapApp {
       return;
     }
 
+    this.syncProfileControls();
     this.renderMap();
   }
 
@@ -993,6 +1071,7 @@ class TravelMapApp {
     if (this.deleteSelectedBtn) this.deleteSelectedBtn.disabled = true;
     this.clearFeatureForm();
     if (this.entryDrawer) this.entryDrawer.hidden = true;
+    this.syncProfileControls();
     this.renderMap();
     this.showToast("Eintrag gelöscht (noch nicht gepusht).");
   }
@@ -1017,6 +1096,7 @@ class TravelMapApp {
     }
 
     if (addedCount > 0) {
+      this.syncProfileControls();
       this.renderMap();
       this.showToast(`${addedCount} GPX-Einträge importiert (Profil: ${profile}).`);
     }
