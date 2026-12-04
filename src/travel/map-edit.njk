@@ -1,7 +1,7 @@
 ---
 layout: layouts/base.njk
 title: Reisekarte bearbeiten
-description: Orte, Straßenzüge und GPX-Tracks einzeichnen und nach GitHub synchronisieren.
+description: Locations und Tracks einzeichnen und nach GitHub synchronisieren.
 bodyClass: travel-map-fullscreen
 permalink: /travel/map/edit/index.html
 tags: []
@@ -24,8 +24,8 @@ pageStyles:
     </div>
 
     <div class="tmap-topbar__right">
-      <button type="button" class="tmap-pill" data-draw-mode="place">+ Ort</button>
-      <button type="button" class="tmap-pill" data-draw-mode="street">+ Straßenzug</button>
+      <button type="button" class="tmap-pill" data-draw-mode="place">+ Location</button>
+      <button type="button" class="tmap-pill" data-draw-mode="street">+ Track</button>
       <label class="tmap-pill tmap-file-pill" title="GPX-Track importieren">
         <span>GPX</span>
         <input type="file" accept=".gpx,application/gpx+xml,application/xml,text/xml" multiple hidden data-gpx-files />
@@ -48,6 +48,15 @@ pageStyles:
       <button type="button" class="tmap-pill tmap-pill--ghost" data-draw-cancel>Abbrechen</button>
     </div>
 
+    <div class="tmap-geometry-toolbar" data-geometry-toolbar hidden role="region" aria-label="Punkte bearbeiten">
+      <span data-geometry-status aria-live="polite"></span>
+      <div class="tmap-geometry-toolbar__actions">
+        <button type="button" class="tmap-pill tmap-pill--danger" data-delete-point disabled>Punkt löschen</button>
+        <button type="button" class="tmap-pill" data-cancel-geometry>Abbrechen</button>
+        <button type="button" class="tmap-pill tmap-pill--primary" data-finish-geometry>Fertig</button>
+      </div>
+    </div>
+
     <!-- Compact floating status toast -->
     <div class="tmap-toast" data-toast hidden role="status" aria-live="polite"></div>
 
@@ -61,21 +70,26 @@ pageStyles:
       <div class="tmap-drawer__body">
         <div class="tmap-field">
           <label for="tmap-feature-title" class="tmap-label">Titel</label>
-          <input id="tmap-feature-title" type="text" class="tmap-input" placeholder="Ort oder Straßenzug benennen" data-feature-title />
+          <input id="tmap-feature-title" type="text" class="tmap-input" placeholder="Location oder Track benennen" data-feature-title />
         </div>
 
         <div class="tmap-inline-grid">
           <div class="tmap-field tmap-field--grow">
             <label for="tmap-feature-category" class="tmap-label">Kategorie</label>
             <select id="tmap-feature-category" class="tmap-select tmap-select--full" data-feature-category>
-              <option value="place">Ort (Point)</option>
-              <option value="street">Straßenzug (LineString)</option>
+              <option value="place">Location</option>
+              <option value="street">Track</option>
             </select>
           </div>
           <div class="tmap-field">
             <label for="tmap-feature-date" class="tmap-label">Datum</label>
             <input id="tmap-feature-date" type="date" class="tmap-input" data-feature-date />
           </div>
+        </div>
+
+        <div class="tmap-field" data-geometry-control hidden>
+          <button type="button" class="tmap-pill" data-edit-geometry>Punkte bearbeiten</button>
+          <p class="tmap-card__hint" data-geometry-draft-hint hidden>Koordinaten geändert. Mit „Übernehmen“ speichern.</p>
         </div>
 
         <div class="tmap-field">
@@ -190,7 +204,7 @@ pageStyles:
       <header class="tmap-profile-picker__header">
         <p class="tmap-profile-picker__eyebrow">REISEKARTE</p>
         <h2 id="tmap-profile-picker-title">Wer reist gerade?</h2>
-        <p>Wähle ein Profil, um nur dessen Orte und Tracks zu bearbeiten.</p>
+        <p>Wähle ein Profil, um nur dessen Locations und Tracks zu bearbeiten.</p>
       </header>
       <div class="tmap-profile-grid" data-profile-picker-grid></div>
       <form class="tmap-profile-create" data-profile-create-form>

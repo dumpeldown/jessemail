@@ -231,6 +231,68 @@ body.travel-map-fullscreen > main {
   display: none;
 }
 
+.tmap-geometry-toolbar {
+  position: absolute;
+  top: 0.75rem;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 5rem);
+  box-sizing: border-box;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--tmap-border);
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.96);
+  color: var(--tmap-text);
+  font-size: 0.8rem;
+  z-index: 1100;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+.tmap-geometry-toolbar[hidden] {
+  display: none;
+}
+
+.tmap-geometry-toolbar [hidden] {
+  display: none;
+}
+
+.tmap-geometry-toolbar__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-top: 0.45rem;
+}
+
+.tmap-geometry-point {
+  border: 0;
+  background: transparent;
+  cursor: grab;
+  touch-action: none;
+}
+
+.tmap-geometry-point span {
+  display: block;
+  width: 14px;
+  height: 14px;
+  margin: 7px;
+  box-sizing: border-box;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: #0f172a;
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.7);
+}
+
+.tmap-geometry-point.is-selected span {
+  background: #f97316;
+  outline: 3px solid #0f172a;
+}
+
+.tmap-geometry-point:focus-visible {
+  outline: 2px solid #f97316;
+  outline-offset: 2px;
+}
+
 .tmap-toast {
   position: absolute;
   bottom: 1rem;
@@ -325,6 +387,10 @@ body.travel-map-fullscreen > main {
   margin: 0 0 0.65rem;
   font-size: 0.8rem;
   color: var(--tmap-muted-dark);
+}
+
+[data-geometry-draft-hint] {
+  margin-top: 0.4rem;
 }
 
 .tmap-field {
