@@ -9857,6 +9857,128 @@
         "notes": "",
         "photo": ""
       }
+    },
+    {
+      "type": "Feature",
+      "id": "feat-1796364398774-oa5rt",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            101.768954,
+            3.398487
+          ],
+          [
+            101.769576,
+            3.397715
+          ],
+          [
+            101.769619,
+            3.396901
+          ],
+          [
+            101.769662,
+            3.396086
+          ],
+          [
+            101.769168,
+            3.3951
+          ],
+          [
+            101.769104,
+            3.394478
+          ],
+          [
+            101.769211,
+            3.393771
+          ],
+          [
+            101.768825,
+            3.393771
+          ]
+        ]
+      },
+      "properties": {
+        "title": "Scouting",
+        "name": "Scouting",
+        "category": "street",
+        "profile": "Jurek",
+        "profileId": "jurek",
+        "profileName": "Jurek",
+        "color": "#f97316",
+        "profileColor": "#f97316",
+        "date": "2026-12-04",
+        "visitedAt": "2026-12-04",
+        "notes": "",
+        "photo": ""
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "feat-1796364484550-v0ghh",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            101.768911,
+            3.398336
+          ],
+          [
+            101.769447,
+            3.397372
+          ],
+          [
+            101.768889,
+            3.395249
+          ],
+          [
+            101.767581,
+            3.395625
+          ],
+          [
+            101.767087,
+            3.395925
+          ],
+          [
+            101.767237,
+            3.396332
+          ],
+          [
+            101.767098,
+            3.397286
+          ],
+          [
+            101.766776,
+            3.398422
+          ],
+          [
+            101.765875,
+            3.398336
+          ],
+          [
+            101.768568,
+            3.398872
+          ],
+          [
+            101.768771,
+            3.398411
+          ]
+        ]
+      },
+      "properties": {
+        "title": "Essens-Suche",
+        "name": "Essens-Suche",
+        "category": "street",
+        "profile": "Jurek",
+        "profileId": "jurek",
+        "profileName": "Jurek",
+        "color": "#f97316",
+        "profileColor": "#f97316",
+        "date": "2026-12-04",
+        "visitedAt": "2026-12-04",
+        "notes": "",
+        "photo": ""
+      }
     }
   ]
 }
