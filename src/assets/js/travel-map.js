@@ -1,4 +1,4 @@
-import { GitHubMediaClient, GitHubSyncClient, normalizeCollection, parseGpxToFeatures, slugifyProfileId } from "./github-sync.js";
+import { GitHubMediaClient, GitHubSyncClient, normalizeCollection, parseGpxToFeatures, serializeCollection, slugifyProfileId } from "./github-sync.js";
 
 const SESSION_TOKEN_KEY = "jessemail_travel_pat_session";
 const LOCAL_TOKEN_KEY = "jessemail_travel_pat_local";
@@ -48,6 +48,8 @@ class TravelMapApp {
     this.isEditMode = root.getAttribute("data-map-mode") === "edit";
     this.collection = normalizeCollection({ type: "FeatureCollection", profiles: {}, features: [] });
     this.uploadBaselineFeatures = null;
+    this.uploadBaselineCollection = null;
+    this.uploadOriginalCollection = null;
     this.activeProfile = "Jurek";
     this.selectedFilterProfile = "__ALL__";
     this.drawMode = null;
@@ -405,7 +407,7 @@ class TravelMapApp {
       if (res.ok) {
         const raw = await res.json();
         this.collection = normalizeCollection(raw);
-        this.uploadBaselineFeatures = JSON.parse(JSON.stringify(this.collection.features));
+        this.uploadOriginalCollection = JSON.parse(JSON.stringify(raw));
       } else {
         this.collection = normalizeCollection({ type: "FeatureCollection", profiles: {}, features: [] });
       }
@@ -413,6 +415,10 @@ class TravelMapApp {
       this.collection = normalizeCollection({ type: "FeatureCollection", profiles: {}, features: [] });
     }
     this.syncProfileControls();
+    if (this.uploadOriginalCollection) {
+      this.uploadBaselineCollection = JSON.parse(JSON.stringify(this.collection));
+      this.uploadBaselineFeatures = this.uploadBaselineCollection.features;
+    }
     this.renderMap();
     if (this.isEditMode && this.profilePicker) {
       this.profilePicker.hidden = false;
@@ -1787,13 +1793,23 @@ class TravelMapApp {
     try {
       const client = this.createClient();
       const uploadedCollection = JSON.parse(JSON.stringify(this.collection));
-      const res = await client.pushGeoJson(
+      const serializedCollection = serializeCollection(
         uploadedCollection,
-        this.commitMsgInput?.value.trim() || "feat(travel): update visited locations and tracks"
+        this.uploadOriginalCollection,
+        this.uploadBaselineCollection
       );
+      const res = await client.pushGeoJson(
+        serializedCollection,
+        this.commitMsgInput?.value.trim() || "feat(travel): update visited locations and tracks",
+        this.uploadOriginalCollection
+      );
+      this.uploadOriginalCollection = serializedCollection;
+      this.uploadBaselineCollection = uploadedCollection;
       this.uploadBaselineFeatures = uploadedCollection.features;
       this.showToast(
-        res.commitSha
+        res.unchanged
+          ? "Keine Änderungen zum Hochladen vorhanden."
+          : res.commitSha
           ? `Erfolgreich hochgeladen (Commit ${res.commitSha.slice(0, 7)}).`
           : "Erfolgreich nach GitHub hochgeladen."
       );
@@ -1807,7 +1823,8 @@ class TravelMapApp {
   }
 
   exportGeoJsonFile() {
-    const blob = new Blob([JSON.stringify(this.collection, null, 2) + "\n"], {
+    const data = serializeCollection(this.collection, this.uploadOriginalCollection, this.uploadBaselineCollection);
+    const blob = new Blob([JSON.stringify(data, null, 2) + "\n"], {
       type: "application/geo+json;charset=utf-8"
     });
     const url = URL.createObjectURL(blob);
