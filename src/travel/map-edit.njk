@@ -168,13 +168,10 @@ pageStyles:
       </header>
       <div class="tmap-modal__body">
         <div class="tmap-upload-stats" data-upload-stats></div>
-        <section class="tmap-upload-destination" aria-labelledby="tmap-upload-destination-title">
-          <h3 id="tmap-upload-destination-title">Upload-Ziel</h3>
-          <dl>
-            <div><dt>Repository</dt><dd><code data-upload-repository></code></dd></div>
-            <div><dt>Branch</dt><dd><code data-upload-branch></code></dd></div>
-            <div><dt>Pfad</dt><dd><code data-upload-path></code></dd></div>
-          </dl>
+        <section class="tmap-upload-changes" aria-labelledby="tmap-upload-changes-title">
+          <h3 id="tmap-upload-changes-title">Ausstehende Änderungen</h3>
+          <p class="tmap-upload-changes__hint">Verglichen mit dem geladenen Stand bzw. dem letzten erfolgreichen Upload in dieser Sitzung, nicht mit späteren Änderungen auf GitHub.</p>
+          <div data-upload-changes></div>
         </section>
         <section class="tmap-upload-profiles" aria-labelledby="tmap-upload-profiles-title">
           <h3 id="tmap-upload-profiles-title">Verteilung nach Profil</h3>

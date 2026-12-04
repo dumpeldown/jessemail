@@ -674,7 +674,7 @@ body.travel-map-fullscreen > main {
   font-size: 1.35rem;
 }
 
-.tmap-upload-destination,
+.tmap-upload-changes,
 .tmap-upload-profiles {
   padding: 0.85rem;
   border: 1px solid var(--tmap-border-light);
@@ -682,20 +682,13 @@ body.travel-map-fullscreen > main {
   background: var(--tmap-surface-alt);
 }
 
-.tmap-upload-destination h3,
+.tmap-upload-changes h3,
 .tmap-upload-profiles h3 {
   margin: 0 0 0.6rem;
   color: var(--tmap-text-dark);
   font-size: 0.88rem;
 }
 
-.tmap-upload-destination dl {
-  display: grid;
-  gap: 0.45rem;
-  margin: 0;
-}
-
-.tmap-upload-destination dl > div,
 .tmap-upload-profile {
   display: flex;
   align-items: baseline;
@@ -703,17 +696,62 @@ body.travel-map-fullscreen > main {
   gap: 0.8rem;
 }
 
-.tmap-upload-destination dt,
 .tmap-upload-profile__name {
   color: var(--tmap-muted-dark);
   font-size: 0.8rem;
 }
 
-.tmap-upload-destination dd {
+.tmap-upload-changes__hint,
+.tmap-upload-changes__empty {
+  color: var(--tmap-muted-dark);
+  font-size: 0.8rem;
+}
+
+.tmap-upload-changes__hint {
+  margin: 0 0 0.75rem;
+}
+
+.tmap-upload-changes__empty {
   margin: 0;
+}
+
+.tmap-upload-change-group + .tmap-upload-change-group {
+  margin-top: 0.85rem;
+}
+
+.tmap-upload-change-group h4 {
+  margin: 0 0 0.4rem;
   color: var(--tmap-text-dark);
-  text-align: right;
+  font-size: 0.8rem;
+}
+
+.tmap-upload-change-list {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tmap-upload-change {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid var(--tmap-border-light);
+  border-radius: 6px;
+  background: var(--tmap-surface);
   overflow-wrap: anywhere;
+}
+
+.tmap-upload-change__title {
+  color: var(--tmap-text-dark);
+  font-size: 0.85rem;
+}
+
+.tmap-upload-change__details {
+  color: var(--tmap-muted-dark);
+  font-size: 0.75rem;
 }
 
 .tmap-upload-profiles ul {
@@ -1072,7 +1110,7 @@ body.travel-map-fullscreen > main {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .tmap-upload-destination,
+  .tmap-upload-changes,
   .tmap-upload-profiles {
     padding: 0.7rem;
   }

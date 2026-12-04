@@ -47,6 +47,7 @@ class TravelMapApp {
     this.root = root;
     this.isEditMode = root.getAttribute("data-map-mode") === "edit";
     this.collection = normalizeCollection({ type: "FeatureCollection", profiles: {}, features: [] });
+    this.uploadBaselineFeatures = null;
     this.activeProfile = "Jurek";
     this.selectedFilterProfile = "__ALL__";
     this.drawMode = null;
@@ -93,9 +94,7 @@ class TravelMapApp {
     this.exportBtn = this.root.querySelector("[data-export-geojson]");
     this.uploadConfirmation = this.root.querySelector("[data-upload-confirmation]");
     this.uploadStatsEl = this.root.querySelector("[data-upload-stats]");
-    this.uploadRepositoryEl = this.root.querySelector("[data-upload-repository]");
-    this.uploadBranchEl = this.root.querySelector("[data-upload-branch]");
-    this.uploadPathEl = this.root.querySelector("[data-upload-path]");
+    this.uploadChangesEl = this.root.querySelector("[data-upload-changes]");
     this.uploadProfileListEl = this.root.querySelector("[data-upload-profile-list]");
     this.uploadCancelBtn = this.root.querySelector("[data-upload-cancel]");
     this.confirmUploadBtn = this.root.querySelector("[data-confirm-upload]");
@@ -387,6 +386,7 @@ class TravelMapApp {
       if (res.ok) {
         const raw = await res.json();
         this.collection = normalizeCollection(raw);
+        this.uploadBaselineFeatures = JSON.parse(JSON.stringify(this.collection.features));
       } else {
         this.collection = normalizeCollection({ type: "FeatureCollection", profiles: {}, features: [] });
       }
@@ -1451,6 +1451,79 @@ class TravelMapApp {
     this.uploadConfirmation.hidden = false;
   }
 
+  getPendingFeatureChanges() {
+    if (!this.uploadBaselineFeatures) return null;
+    const previous = new Map(this.uploadBaselineFeatures.map((feat) => [feat.id, feat]));
+    const current = new Map(this.collection.features.map((feat) => [feat.id, feat]));
+    return {
+      added: this.collection.features.filter((feat) => !previous.has(feat.id)),
+      edited: this.collection.features.filter((feat) =>
+        previous.has(feat.id) && JSON.stringify(feat) !== JSON.stringify(previous.get(feat.id))
+      ),
+      deleted: this.uploadBaselineFeatures.filter((feat) => !current.has(feat.id))
+    };
+  }
+
+  renderUploadChanges() {
+    if (!this.uploadChangesEl) return;
+    this.uploadChangesEl.textContent = "";
+    const changes = this.getPendingFeatureChanges();
+    if (!changes) {
+      this.uploadChangesEl.appendChild(createElement(
+        "p",
+        "tmap-upload-changes__empty",
+        "Der ursprüngliche Stand konnte noch nicht geladen werden. Die Änderungen können nicht zuverlässig ermittelt werden."
+      ));
+      return;
+    }
+
+    const groups = [
+      ["Hinzugefügt", changes.added],
+      ["Bearbeitet", changes.edited],
+      ["Gelöscht", changes.deleted]
+    ];
+    if (groups.every(([, features]) => features.length === 0)) {
+      this.uploadChangesEl.appendChild(createElement(
+        "p",
+        "tmap-upload-changes__empty",
+        "Keine Änderungen an Orten oder Routen. Profiländerungen können trotzdem hochgeladen werden."
+      ));
+      return;
+    }
+
+    groups.forEach(([heading, features]) => {
+      if (features.length === 0) return;
+      const group = createElement("div", "tmap-upload-change-group");
+      group.appendChild(createElement("h4", null, `${heading} (${features.length})`));
+      const list = createElement("ul", "tmap-upload-change-list");
+      features.forEach((feat) => {
+        const props = feat.properties || {};
+        const item = createElement("li", "tmap-upload-change");
+        const title = props.title || props.name || "Eintrag";
+        const type = feat.geometry?.type === "Point" ? "Ort" :
+          (feat.geometry?.type === "LineString" ? "Straßenzug / Route" : "Eintrag");
+        const date = props.date || props.visitedAt || "";
+        const formattedDate = /^\d{4}-\d{2}-\d{2}$/.test(date)
+          ? date.split("-").reverse().join(".")
+          : date;
+        const photoCount = this.getFeaturePhotos(feat).length;
+        const details = [
+          type,
+          this.resolveFeatureProfileName(feat),
+          formattedDate || "Kein Datum",
+          `${photoCount} ${photoCount === 1 ? "Foto" : "Fotos"}`
+        ];
+        item.append(
+          createElement("strong", "tmap-upload-change__title", title),
+          createElement("span", "tmap-upload-change__details", details.join(" · "))
+        );
+        list.appendChild(item);
+      });
+      group.appendChild(list);
+      this.uploadChangesEl.appendChild(group);
+    });
+  }
+
   renderUploadSummary() {
     const features = this.collection.features;
     const places = features.filter((feat) => feat.geometry?.type === "Point").length;
@@ -1476,12 +1549,7 @@ class TravelMapApp {
       });
     }
 
-    const target = this.getGitHubTarget();
-    if (this.uploadRepositoryEl) {
-      this.uploadRepositoryEl.textContent = `${target.owner}/${target.repo}`;
-    }
-    if (this.uploadBranchEl) this.uploadBranchEl.textContent = target.branch;
-    if (this.uploadPathEl) this.uploadPathEl.textContent = target.path;
+    this.renderUploadChanges();
 
     if (this.uploadProfileListEl) {
       const profileCounts = new Map(this.getProfileNames().map((name) => [name, 0]));
@@ -1533,10 +1601,12 @@ class TravelMapApp {
     this.showToast("Lade nach GitHub hoch...");
     try {
       const client = this.createClient();
+      const uploadedCollection = JSON.parse(JSON.stringify(this.collection));
       const res = await client.pushGeoJson(
-        this.collection,
+        uploadedCollection,
         this.commitMsgInput?.value.trim() || "feat(travel): update visited locations and tracks"
       );
+      this.uploadBaselineFeatures = uploadedCollection.features;
       this.showToast(
         res.commitSha
           ? `Erfolgreich hochgeladen (Commit ${res.commitSha.slice(0, 7)}).`
