@@ -24,6 +24,7 @@ This document is for AI agents and technical developers working on this project.
 - **Admin Access:** `/admin/` (Or the 🔒 link in the footer).
 - **Content:** Markdown files in `src/cafe`, `src/gr20`, etc.
 - **Optimization:** Images are compressed in the Build Step to save on page load times.
+- **Map search:** The editor uses a manually submitted Nominatim-compatible search configured in `src/data/map-search.json`. Change the endpoint there to switch or disable the service without changing JavaScript. Searches are cached locally and rate-limited across tabs, but GitHub Pages cannot enforce the Nominatim limit across devices or visitors; this setup relies on the owner's agreed single-user usage. See the [Nominatim usage policy](https://operations.osmfoundation.org/policies/nominatim/).
 
 ## Guidelines for Agents
 1. **Maintain Privacy:** No external CDNs or trackers. All assets must be local in `src/assets/`.

@@ -41,6 +41,28 @@ pageStyles:
   <div class="tmap-stage">
     <div id="travel-map-canvas" class="tmap-canvas-full" role="region" aria-label="Interaktive Reisekarte"></div>
 
+    <div class="tmap-search" data-map-search>
+      <button type="button" class="tmap-search__toggle" data-map-search-toggle aria-label="Location suchen" aria-expanded="false" aria-controls="tmap-search-panel">
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="10.5" cy="10.5" r="6.5"></circle>
+          <path d="M15.5 15.5 21 21"></path>
+        </svg>
+      </button>
+      <div id="tmap-search-panel" class="tmap-search__panel" data-map-search-panel hidden>
+        <form data-map-search-form>
+          <label for="tmap-search-query">Location suchen</label>
+          <div class="tmap-search__row">
+            <input id="tmap-search-query" type="search" placeholder="z. B. Pavilion Kuala Lumpur" maxlength="200" required data-map-search-query />
+            <button type="submit" class="tmap-pill tmap-pill--primary" data-map-search-submit>Suchen</button>
+          </div>
+        </form>
+        <p class="tmap-search__hint">Die Suche wird erst nach „Suchen“ an den Suchdienst gesendet und lokal zwischengespeichert. Bitte keine vertraulichen Daten eingeben.</p>
+        <p class="tmap-search__status" role="status" aria-live="polite" data-map-search-status></p>
+        <ul class="tmap-search__results" data-map-search-results></ul>
+        <p class="tmap-search__attribution">Suchdaten: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap-Mitwirkende (ODbL)</a></p>
+      </div>
+    </div>
+
     <!-- Compact floating hint while drawing -->
     <div class="tmap-floating-hint" data-draw-banner hidden>
       <span data-draw-hint>Klicke auf die Karte...</span>

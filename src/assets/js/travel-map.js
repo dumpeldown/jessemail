@@ -1,4 +1,5 @@
 import { GitHubMediaClient, GitHubSyncClient, normalizeCollection, parseGpxToFeatures, serializeCollection, slugifyProfileId } from "./github-sync.js";
+import { initMapSearch } from "./map-search.js";
 
 const SESSION_TOKEN_KEY = "jessemail_travel_pat_session";
 const LOCAL_TOKEN_KEY = "jessemail_travel_pat_local";
@@ -275,6 +276,7 @@ class TravelMapApp {
     this.draftLayerGroup = window.L.layerGroup().addTo(this.map);
 
     if (this.isEditMode) {
+      initMapSearch(this.root, this.map);
       this.map.on("click", (e) => this.handleMapClick(e));
       this.map.on("dblclick", (e) => this.handleMapDoubleClick(e));
     }

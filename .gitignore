@@ -12,6 +12,8 @@ yarn-debug.log*
 yarn-error.log*
 .env
 .DS_Store
+tests/
+*.cjs
 
 # IDE / Editor
 .vscode/
