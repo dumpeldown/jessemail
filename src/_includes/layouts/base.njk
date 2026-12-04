@@ -3,33 +3,39 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>{{ title }} - jessemail.de</title>
-  <meta name="description" content="{{ description or 'Immer unterwegs' }}">
+  <title>{{ title or "Jesse Mail" }}</title>
+  <meta name="description" content="{{ description or 'Reisen, Gedanken und Projekte von Jurek Jesse.' }}">
   <link rel="stylesheet" href="/assets/css/style.css">
   {% if pageStyles %}
-    {% for style in pageStyles %}
-  <link rel="stylesheet" href="{{ style }}">
+    {% for href in pageStyles %}
+      <link rel="stylesheet" href="{{ href }}">
     {% endfor %}
   {% endif %}
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>⛵</text></svg>">
 </head>
 <body class="{{ bodyClass or '' }}">
-  <header>
-    <nav>
-      <a href="/">jessemail.de</a>
-      <ul>
-        <li><a href="/cafe">Café</a></li>
-        <li><a href="/travel">Travel</a></li>
-      </ul>
-    </nav>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="/" class="site-logo">jessemail.de</a>
+      <nav class="site-nav" aria-label="Hauptnavigation">
+        <a href="/">Start</a>
+        <a href="/travel/">Travel</a>
+        <a href="/cafe/">Café</a>
+      </nav>
+    </div>
   </header>
 
-  <main>
+  <main class="site-main">
     {{ content | safe }}
   </main>
 
-  <footer>
-    <p>&copy; 2026 Jesse Mail. <a href="/legal/impressum">Impressum</a> | <a href="/legal/datenschutz">Datenschutz</a> <a href="/admin/" aria-label="Admin">🔒</a></p>
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p>&copy; 2026 jessemail.de</p>
+      <div class="footer-links">
+        <a href="/legal/impressum/">Impressum</a>
+        <a href="/legal/datenschutz/">Datenschutz</a>
+      </div>
+    </div>
   </footer>
 </body>
 </html>
