@@ -57,6 +57,15 @@ function createFeatureId() {
   return `feat-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 }
 
+export function slugifyProfileId(value = '') {
+  return String(value || '')
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
 function normalizePhotoItem(photo) {
   if (!photo || typeof photo !== 'object') return null;
   const url = String(photo.url || photo.rawUrl || '').trim();
@@ -71,23 +80,56 @@ function normalizePhotoItem(photo) {
   };
 }
 
+function extractProfilesMap(rawProfiles) {
+  const byName = new Map();
+  const byId = new Map();
+
+  const register = (id, name, color) => {
+    const cleanName = String(name || '').trim();
+    const cleanId = slugifyProfileId(id || cleanName);
+    if (!cleanName && !cleanId) return;
+    const displayName = cleanName || cleanId;
+    const resolvedId = cleanId || slugifyProfileId(displayName);
+    const existing = byName.get(displayName) || (resolvedId ? byId.get(resolvedId) : null);
+    const cleanColor = typeof color === 'string' && color.trim()
+      ? color.trim()
+      : (existing?.color || '#2563eb');
+    const entry = {
+      id: existing?.id || resolvedId,
+      name: displayName,
+      color: cleanColor
+    };
+    byName.set(displayName, entry);
+    if (entry.id) {
+      byId.set(entry.id, entry);
+    }
+  };
+
+  if (Array.isArray(rawProfiles)) {
+    for (const item of rawProfiles) {
+      if (!item || typeof item !== 'object') continue;
+      register(item.id, item.name || item.profile || item.label, item.color || item.profileColor);
+    }
+  } else if (rawProfiles && typeof rawProfiles === 'object') {
+    for (const [key, cfg] of Object.entries(rawProfiles)) {
+      if (cfg && typeof cfg === 'object') {
+        register(cfg.id || key, cfg.name || key, cfg.color || cfg.profileColor);
+      } else {
+        register(key, key, typeof cfg === 'string' ? cfg : '#2563eb');
+      }
+    }
+  }
+
+  return { byName, byId };
+}
+
 /**
  * Normalizes a GeoJSON FeatureCollection into the profile-aware schema used by travel-map.
+ * Supports both object-keyed and array-based `profiles` as well as `profile` / `profileName` / `profileId`.
  */
 export function normalizeCollection(raw) {
   const source = raw && typeof raw === 'object' ? raw : {};
-  const profiles = {};
-
-  if (source.profiles && typeof source.profiles === 'object' && !Array.isArray(source.profiles)) {
-    for (const [name, cfg] of Object.entries(source.profiles)) {
-      const cleanName = String(name || '').trim();
-      if (!cleanName) continue;
-      const color = cfg && typeof cfg === 'object' && typeof cfg.color === 'string' && cfg.color.trim()
-        ? cfg.color.trim()
-        : '#2563eb';
-      profiles[cleanName] = { color };
-    }
-  }
+  const { byName, byId } = extractProfilesMap(source.profiles);
 
   const rawFeatures = Array.isArray(source.features) ? source.features : [];
   const features = [];
@@ -97,15 +139,40 @@ export function normalizeCollection(raw) {
       continue;
     }
     const props = feat.properties && typeof feat.properties === 'object' ? feat.properties : {};
-    const profile = typeof props.profile === 'string' && props.profile.trim() ? props.profile.trim() : 'Anonym';
-    const category = props.category === 'street' || feat.geometry.type === 'LineString' ? 'street' : 'place';
-    const color = typeof props.color === 'string' && props.color.trim()
-      ? props.color.trim()
-      : (profiles[profile]?.color || '#2563eb');
 
-    if (!profiles[profile]) {
-      profiles[profile] = { color };
+    const rawProfileId = typeof props.profileId === 'string' && props.profileId.trim()
+      ? props.profileId.trim()
+      : '';
+    const normalizedProfileId = slugifyProfileId(rawProfileId);
+    const rawProfileName = typeof props.profileName === 'string' && props.profileName.trim()
+      ? props.profileName.trim()
+      : (typeof props.profile === 'string' && props.profile.trim() ? props.profile.trim() : '');
+
+    const matchedProfile =
+      (normalizedProfileId && byId.get(normalizedProfileId)) ||
+      (rawProfileName && byName.get(rawProfileName)) ||
+      (rawProfileName && byId.get(slugifyProfileId(rawProfileName))) ||
+      null;
+
+    const profile = matchedProfile?.name || rawProfileName || (rawProfileId ? rawProfileId : 'Anonym');
+    const profileId = matchedProfile?.id || normalizedProfileId || slugifyProfileId(profile) || 'anonym';
+
+    const rawColor = typeof props.profileColor === 'string' && props.profileColor.trim()
+      ? props.profileColor.trim()
+      : (typeof props.color === 'string' && props.color.trim() ? props.color.trim() : '');
+
+    const color = rawColor || matchedProfile?.color || (profile === 'Anonym' ? '#64748b' : '#2563eb');
+
+    if (!byName.has(profile)) {
+      byName.set(profile, { id: profileId, name: profile, color });
+      if (profileId) {
+        byId.set(profileId, byName.get(profile));
+      }
+    } else if (rawColor && !matchedProfile?.color) {
+      byName.get(profile).color = rawColor;
     }
+
+    const category = props.category === 'street' || feat.geometry.type === 'LineString' ? 'street' : 'place';
 
     const photos = Array.isArray(props.photos)
       ? props.photos.map(normalizePhotoItem).filter(Boolean)
@@ -113,10 +180,14 @@ export function normalizeCollection(raw) {
     const singlePhoto = String(props.photo || '').trim() || photos[0]?.url || '';
 
     const normalizedProps = {
+      ...props,
       title: String(props.title || props.name || 'Eintrag'),
       category,
       profile,
+      profileId,
+      profileName: profile,
       color,
+      profileColor: color,
       date: String(props.date || props.visitedAt || ''),
       notes: String(props.notes || ''),
       photo: singlePhoto
@@ -131,6 +202,11 @@ export function normalizeCollection(raw) {
       geometry: feat.geometry,
       properties: normalizedProps
     });
+  }
+
+  const profiles = {};
+  for (const [name, entry] of byName.entries()) {
+    profiles[name] = { id: entry.id, color: entry.color };
   }
 
   return {
@@ -212,6 +288,7 @@ export function parseGpxToFeatures(
 
   const today = new Date().toISOString().slice(0, 10);
   const metadataDate = extractIsoDate(doc.querySelector('metadata'), today);
+  const profileId = slugifyProfileId(profile) || 'anonym';
   const features = [];
 
   // 1. Tracks (<trk> -> <trkseg> -> <trkpt>)
@@ -241,7 +318,10 @@ export function parseGpxToFeatures(
             title: segments.length > 1 ? `${trkName} (Teil ${segIdx + 1})` : trkName,
             category: 'street',
             profile,
+            profileId,
+            profileName: profile,
             color,
+            profileColor: color,
             date: firstTime,
             notes: trkDesc || `GPX-Track (${rawCoords.length} -> ${simplified.length} Punkte)`,
             photo: ''
@@ -274,7 +354,10 @@ export function parseGpxToFeatures(
           title: rteName,
           category: 'street',
           profile,
+          profileId,
+          profileName: profile,
           color,
+          profileColor: color,
           date: metadataDate,
           notes: rteDesc,
           photo: ''
@@ -302,7 +385,10 @@ export function parseGpxToFeatures(
         title: wptName,
         category: 'place',
         profile,
+        profileId,
+        profileName: profile,
         color,
+        profileColor: color,
         date: wptDate,
         notes: wptDesc,
         photo: ''
