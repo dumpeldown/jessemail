@@ -1,67 +1,60 @@
 ---
 layout: layouts/base.njk
-title: Reisekarte
-description: Interaktive Reisekarte mit Profilfilter.
-bodyClass: travel-map-fullscreen
-tags: []
+title: Travel Map
+description: Interaktive Übersichtskarte aller besuchten Orte, Straßenzüge und Reise fotos.
+bodyClass: travel-map-body travel-map-public-body
 pageStyles:
   - /assets/css/travel-map.css
 ---
 
-<div class="tmap-shell" data-travel-map-root data-map-mode="view">
-  <div class="tmap-topbar" role="region" aria-label="Kartensteuerung">
-    <div class="tmap-topbar__left">
-      <a href="/travel/" class="tmap-pill tmap-pill--ghost" aria-label="Zurück zu Travel Journal">← Travel</a>
-      <h1 class="tmap-topbar__title">Reisekarte</h1>
+<section class="travel-map-page travel-map-public-page" data-map-mode="public">
+  <header class="travel-map-header">
+    <div class="travel-map-title-block">
+      <h1>Travel Map</h1>
+      <p class="travel-map-subtitle">Alle Orte, Straßenzüge und verknüpften Fotos der Community-Profile.</p>
     </div>
 
-    <div class="tmap-topbar__right">
-      <div class="tmap-pill-group" role="group" aria-label="Nach Profil filtern" data-profile-filter-pills>
-        <button type="button" class="tmap-pill is-active" data-profile-pill="__ALL__">Alle</button>
+    <nav class="travel-map-nav" aria-label="Karten-Navigation">
+      <a href="/travel/" class="btn btn-secondary">Zum Travel Blog</a>
+      <a href="/travel/map/edit/" class="btn btn-primary">Bearbeiten (/map/edit)</a>
+    </nav>
+  </header>
+
+  <section class="public-filter-bar" aria-label="Filter für Karte">
+    <div id="profile-filter-pills" class="filter-pills" role="group" aria-label="Nach Profil filtern"></div>
+
+    <div class="filter-pills" role="group" aria-label="Nach Kategorie filtern">
+      <button type="button" class="filter-pill is-active" data-category-filter="all">Alle</button>
+      <button type="button" class="filter-pill" data-category-filter="place">Orte</button>
+      <button type="button" class="filter-pill" data-category-filter="street">Straßenzüge</button>
+      <button type="button" class="filter-pill" data-category-filter="photos">Mit Fotos</button>
+    </div>
+  </section>
+
+  <div id="status-banner" class="status-banner" role="status" aria-live="polite"></div>
+
+  <div id="travel-map" class="travel-map-canvas travel-map-canvas-public" aria-label="Öffentliche Travel Map"></div>
+
+  <!-- Lightbox für vergrößerte Fotoansicht + optionaler Travelblog-Link -->
+  <div id="photo-lightbox" class="lightbox-backdrop" role="dialog" aria-modal="true" aria-label="Vergrößerte Fotoansicht" hidden>
+    <div class="lightbox-card">
+      <button id="lightbox-close-btn" type="button" class="lightbox-close-btn" aria-label="Ansicht schließen">&times;</button>
+      <div class="lightbox-stage">
+        <button id="lightbox-prev-btn" type="button" class="lightbox-nav-btn" aria-label="Vorheriges Foto">&lsaquo;</button>
+        <img id="lightbox-image" src="" alt="" />
+        <button id="lightbox-next-btn" type="button" class="lightbox-nav-btn" aria-label="Nächstes Foto">&rsaquo;</button>
       </div>
-      <a href="/travel/map/edit/" class="tmap-pill tmap-pill--primary">+ Daten eintragen</a>
+      <div class="lightbox-footer">
+        <div class="lightbox-meta">
+          <p id="lightbox-caption" class="lightbox-caption"></p>
+          <p id="lightbox-counter" class="lightbox-counter"></p>
+        </div>
+        <a id="lightbox-blog-link" href="/travel/" target="_blank" rel="noopener noreferrer" class="btn btn-primary" hidden>
+          Zugehörigen Travelblog-Eintrag anzeigen &rarr;
+        </a>
+      </div>
     </div>
   </div>
+</section>
 
-  <div id="travel-map-canvas" class="tmap-canvas-full" role="region" aria-label="Interaktive Reisekarte"></div>
-
-  <!-- Enlarged Photo Lightbox Modal -->
-  <div class="tmap-modal-backdrop" data-lightbox-modal hidden role="dialog" aria-modal="true" aria-labelledby="tmap-lightbox-title">
-    <div class="tmap-modal tmap-modal--wide">
-      <div class="tmap-modal__header">
-        <span id="tmap-lightbox-title" class="tmap-modal__title" data-lightbox-title>Fotoansicht</span>
-        <button type="button" class="tmap-pill tmap-pill--ghost" data-lightbox-close>Schließen</button>
-      </div>
-      <div class="tmap-lightbox-body">
-        <div class="tmap-lightbox-stage">
-          <img alt="" data-lightbox-img />
-        </div>
-        <div class="tmap-lightbox-nav" data-lightbox-nav>
-          <button type="button" class="tmap-pill" data-lightbox-prev>← Vorheriges</button>
-          <span class="tmap-status tmap-status--inline" data-lightbox-counter></span>
-          <button type="button" class="tmap-pill" data-lightbox-next>Nächstes →</button>
-        </div>
-        <div class="tmap-lightbox-actions">
-          <span class="tmap-status tmap-status--inline" data-lightbox-caption></span>
-          <a class="tmap-pill tmap-pill--primary" href="/travel/" data-lightbox-blog-link>
-            Zum Travelblog-Eintrag →
-          </a>
-        </div>
-      </div>
-    </div>
-  </div>
-</div>
-
-<link
-  rel="stylesheet"
-  href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
-  integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
-  crossorigin=""
-/>
-<script
-  src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
-  integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
-  crossorigin=""
-  defer
-></script>
 <script type="module" src="/assets/js/travel-map.js"></script>

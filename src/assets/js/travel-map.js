@@ -1,1308 +1,1414 @@
-import { GitHubMediaClient, GitHubSyncClient, normalizeCollection, parseGpxToFeatures } from "./github-sync.js";
+import {
+  ANONYMOUS_PROFILE,
+  DEFAULT_PROFILE_COLORS,
+  GitHubGeoJsonClient,
+  GitHubMediaClient,
+  isAnonymousProfile,
+  normalizeCollection,
+  normalizeHexColor,
+  parseGpxToFeatures,
+  resolveFeatureProfile,
+  slugifyProfileId
+} from "./github-sync.js";
 
-const SESSION_TOKEN_KEY = "jessemail_travel_pat_session";
-const LOCAL_TOKEN_KEY = "jessemail_travel_pat_local";
-const GEOJSON_URL = "/data/visited.geojson";
-const REPO_GEOJSON_PATH = "src/data/visited.geojson";
-const DEFAULT_BLOG_URL = "/travel/";
+const GH_SESSION_STORAGE_KEY = "jessemail_travel_gh_session_v1";
+const MEDIA_CONFIG_STORAGE_KEY = "jessemail_travel_media_cfg_v1";
+const ACTIVE_PROFILE_STORAGE_KEY = "jessemail_travel_active_profile_v1";
+const SESSION_TTL_MS = 90 * 24 * 60 * 60 * 1000;
 
-function sanitizeSafeUrl(rawUrl) {
-  const value = String(rawUrl || "").trim();
-  if (!value) return "";
+const pageEl = document.querySelector(".travel-map-page");
+const mode = pageEl?.dataset.mapMode || "public";
+
+const state = {
+  collection: { type: "FeatureCollection", profiles: [], features: [] },
+  sha: null,
+  dirty: false,
+  selectedProfileId: "all",
+  selectedCategory: "all",
+  activeProfile: null,
+  editingFeatureIndex: null,
+  pendingGeometry: null,
+  pendingCategory: null,
+  pendingPhotoMarkerMode: false,
+  images: [],
+  selectedPickerPhoto: null,
+  selectedBlogUrl: "",
+  selectedBlogTitle: "",
+  lightboxPhotos: [],
+  lightboxIndex: 0,
+  ghConfig: {
+    owner: "dumpeldown",
+    repo: "jessemail",
+    branch: "main",
+    filePath: "src/data/visited.geojson",
+    token: "",
+    persist: true
+  },
+  mediaConfig: {
+    owner: "dumpeldown",
+    repo: "jessemail",
+    branch: "main",
+    folderPath: "src/assets/img/uploads",
+    publicBaseUrl: "https://jessemail.de/assets/img/uploads",
+    token: ""
+  }
+};
+
+let map = null;
+let dataLayer = null;
+let drawTempLayer = null;
+let activePolylineDraft = null;
+
+function setStatus(message, type = "info") {
+  const banner = document.getElementById("status-banner");
+  if (!banner) return;
+  banner.textContent = message || "";
+  banner.dataset.statusType = type;
+  banner.hidden = !message;
+}
+
+function sanitizeSafeUrl(url, fallback = "/travel/") {
+  if (!url || typeof url !== "string") return fallback;
+  const trimmed = url.trim();
+  if (!trimmed) return fallback;
+  if (trimmed.startsWith("/")) return trimmed;
   try {
-    const parsed = new URL(value, window.location.origin);
+    const parsed = new URL(trimmed, window.location.origin);
     if (parsed.protocol === "https:" || parsed.protocol === "http:") {
-      return value.startsWith("/") ? value : parsed.href;
+      return parsed.href;
     }
   } catch {
-    return "";
+    return fallback;
   }
-  return "";
+  return fallback;
 }
 
-function attachImageFallback(img, rawUrl, onLoadDone, onErrorDone) {
-  const safeFallback = sanitizeSafeUrl(rawUrl);
-  img.addEventListener("load", () => {
-    if (onLoadDone) onLoadDone();
-  });
-  img.addEventListener("error", () => {
-    if (safeFallback && img.dataset.fallbackTried !== "1") {
-      img.dataset.fallbackTried = "1";
-      img.src = safeFallback;
-      return;
-    }
-    if (onErrorDone) onErrorDone();
-  });
-}
-
-function createElement(tag, className, textContent) {
-  const el = document.createElement(tag);
-  if (className) el.className = className;
-  if (typeof textContent === "string") el.textContent = textContent;
-  return el;
-}
-
-class TravelMapApp {
-  constructor(root) {
-    this.root = root;
-    this.isEditMode = root.getAttribute("data-map-mode") === "edit";
-    this.collection = normalizeCollection({ type: "FeatureCollection", profiles: {}, features: [] });
-    this.activeProfile = "Jurek";
-    this.selectedFilterProfile = "__ALL__";
-    this.drawMode = null;
-    this.draftPoints = [];
-    this.draftMarker = null;
-    this.draftPolyline = null;
-    this.draftPhotos = [];
-    this.selectedFeatureId = null;
-    this.map = null;
-    this.featureLayerGroup = null;
-    this.draftLayerGroup = null;
-
-    this.mediaClient = null;
-    this.mediaRepoKey = "";
-    this.availableImages = [];
-    this.selectedPickerImages = [];
-    this.blogLookupCache = new Map();
-    this.lbPhotos = [];
-    this.lbIndex = 0;
-    this._toastTimer = null;
-
-    this.bindElements();
-    this.loadSavedToken();
-    this.initMap();
-    this.bindEvents();
-    this.renderDraftPhotosList();
-    this.loadInitialData();
-  }
-
-  bindElements() {
-    // Public view profile pills
-    this.profileFilterPillsEl = this.root.querySelector("[data-profile-filter-pills]");
-
-    // Editor toolbar & overlays
-    this.activeProfileSelect = this.root.querySelector("[data-active-profile]");
-    this.openProfileModalBtn = this.root.querySelector("[data-open-profile-modal]");
-    this.drawModeButtons = [...this.root.querySelectorAll("[data-draw-mode]")];
-    this.gpxFilesInput = this.root.querySelector("[data-gpx-files]");
-    this.openGhModalBtn = this.root.querySelector("[data-open-gh-modal]");
-    this.ghBadgeEl = this.root.querySelector("[data-gh-badge]");
-    this.pushBtn = this.root.querySelector("[data-gh-push]");
-    this.exportBtn = this.root.querySelector("[data-export-geojson]");
-
-    // Floating draw banner & toast
-    this.drawBannerEl = this.root.querySelector("[data-draw-banner]");
-    this.drawHintEl = this.root.querySelector("[data-draw-hint]");
-    this.finishStreetBtn = this.root.querySelector("[data-finish-street]");
-    this.drawCancelBtn = this.root.querySelector("[data-draw-cancel]");
-    this.toastEl = this.root.querySelector("[data-toast]");
-
-    // Slide-over entry drawer
-    this.entryDrawer = this.root.querySelector("[data-entry-drawer]");
-    this.drawerTitleEl = this.root.querySelector("[data-drawer-title]");
-    this.closeDrawerBtn = this.root.querySelector("[data-close-drawer]");
-    this.titleInput = this.root.querySelector("[data-feature-title]");
-    this.categorySelect = this.root.querySelector("[data-feature-category]");
-    this.dateInput = this.root.querySelector("[data-feature-date]");
-    this.notesInput = this.root.querySelector("[data-feature-notes]");
-    this.photoInput = this.root.querySelector("[data-feature-photo]");
-    this.openPhotoPickerBtn = this.root.querySelector("[data-open-photo-picker]");
-    this.featurePhotoCountEl = this.root.querySelector("[data-feature-photo-count]");
-    this.featurePhotosListEl = this.root.querySelector("[data-feature-photos-list]");
-    this.saveFeatureBtn = this.root.querySelector("[data-save-feature]");
-    this.deleteSelectedBtn = this.root.querySelector("[data-delete-selected]");
-
-    // GitHub settings modal
-    this.ghModal = this.root.querySelector("[data-gh-modal]");
-    this.closeGhModalBtns = [...this.root.querySelectorAll("[data-close-gh-modal]")];
-    this.ownerInput = this.root.querySelector("[data-gh-owner]");
-    this.repoInput = this.root.querySelector("[data-gh-repo]");
-    this.branchInput = this.root.querySelector("[data-gh-branch]");
-    this.tokenInput = this.root.querySelector("[data-gh-token]");
-    this.rememberCheckbox = this.root.querySelector("[data-gh-remember]");
-    this.gpxToleranceSelect = this.root.querySelector("[data-gpx-tolerance]");
-    this.commitMsgInput = this.root.querySelector("[data-commit-msg]");
-    this.verifyBtn = this.root.querySelector("[data-gh-verify]");
-    this.clearTokenBtn = this.root.querySelector("[data-gh-clear]");
-    this.ghStatusEl = this.root.querySelector("[data-gh-status]");
-
-    // New profile modal
-    this.profileModal = this.root.querySelector("[data-profile-modal]");
-    this.closeProfileModalBtns = [...this.root.querySelectorAll("[data-close-profile-modal]")];
-    this.newProfileNameInput = this.root.querySelector("[data-new-profile-name]");
-    this.newProfileColorInput = this.root.querySelector("[data-new-profile-color]");
-    this.addProfileBtn = this.root.querySelector("[data-add-profile]");
-
-    // Photo picker modal
-    this.pickerModal = this.root.querySelector("[data-photo-picker-modal]");
-    this.pickerSearchInput = this.root.querySelector("[data-picker-search]");
-    this.pickerReloadBtn = this.root.querySelector("[data-picker-reload]");
-    this.pickerStatusEl = this.root.querySelector("[data-picker-status]");
-    this.pickerGridEl = this.root.querySelector("[data-picker-grid]");
-    this.pickerBlogSelect = this.root.querySelector("[data-picker-blog-select]");
-    this.pickerBlogCustomInput = this.root.querySelector("[data-picker-blog-custom]");
-    this.pickerCloseBtn = this.root.querySelector("[data-picker-close]");
-    this.pickerCancelBtn = this.root.querySelector("[data-picker-cancel]");
-    this.pickerApplyBtn = this.root.querySelector("[data-picker-apply]");
-
-    // Lightbox modal
-    this.lightboxModal = this.root.querySelector("[data-lightbox-modal]");
-    this.lightboxTitleEl = this.root.querySelector("[data-lightbox-title]");
-    this.lightboxCloseBtn = this.root.querySelector("[data-lightbox-close]");
-    this.lightboxImgEl = this.root.querySelector("[data-lightbox-img]");
-    this.lightboxNavEl = this.root.querySelector("[data-lightbox-nav]");
-    this.lightboxPrevBtn = this.root.querySelector("[data-lightbox-prev]");
-    this.lightboxNextBtn = this.root.querySelector("[data-lightbox-next]");
-    this.lightboxCounterEl = this.root.querySelector("[data-lightbox-counter]");
-    this.lightboxCaptionEl = this.root.querySelector("[data-lightbox-caption]");
-    this.lightboxBlogLinkEl = this.root.querySelector("[data-lightbox-blog-link]");
-
-    if (this.dateInput && !this.dateInput.value) {
-      this.dateInput.value = new Date().toISOString().slice(0, 10);
-    }
-  }
-
-  showToast(message) {
-    if (!this.toastEl) return;
-    this.toastEl.textContent = message;
-    this.toastEl.hidden = false;
-    clearTimeout(this._toastTimer);
-    this._toastTimer = setTimeout(() => {
-      this.toastEl.hidden = true;
-    }, 5000);
-  }
-
-  loadSavedToken() {
-    if (!this.tokenInput || !this.rememberCheckbox) return;
-    const localToken = window.localStorage.getItem(LOCAL_TOKEN_KEY);
-    const sessionToken = window.sessionStorage.getItem(SESSION_TOKEN_KEY);
-    if (localToken) {
-      this.tokenInput.value = localToken;
-      this.rememberCheckbox.checked = true;
-    } else if (sessionToken) {
-      this.tokenInput.value = sessionToken;
-      this.rememberCheckbox.checked = false;
-    }
-    this.updateGhBadge();
-  }
-
-  persistToken() {
-    if (!this.tokenInput || !this.rememberCheckbox) return;
-    const token = this.tokenInput.value.trim();
-    if (!token) {
-      window.sessionStorage.removeItem(SESSION_TOKEN_KEY);
-      window.localStorage.removeItem(LOCAL_TOKEN_KEY);
-      this.updateGhBadge();
-      return;
-    }
-    if (this.rememberCheckbox.checked) {
-      window.localStorage.setItem(LOCAL_TOKEN_KEY, token);
-      window.sessionStorage.removeItem(SESSION_TOKEN_KEY);
-    } else {
-      window.sessionStorage.setItem(SESSION_TOKEN_KEY, token);
-      window.localStorage.removeItem(LOCAL_TOKEN_KEY);
-    }
-    this.updateGhBadge();
-  }
-
-  updateGhBadge() {
-    if (!this.openGhModalBtn || !this.ghBadgeEl) return;
-    const hasToken = Boolean(this.tokenInput?.value.trim());
-    this.ghBadgeEl.textContent = hasToken ? "GitHub ✓" : "GitHub";
-    this.openGhModalBtn.classList.toggle("tmap-pill--synced", hasToken);
-  }
-
-  initMap() {
-    const canvas = this.root.querySelector("#travel-map-canvas");
-    if (!window.L) {
-      if (canvas) {
-        canvas.textContent = "";
-        const msg = createElement(
-          "p",
-          "tmap-status",
-          "Karte konnte nicht geladen werden (Leaflet-Bibliothek nicht verfügbar)."
-        );
-        msg.style.padding = "1rem";
-        canvas.appendChild(msg);
-      }
-      return;
-    }
-    this.map = window.L.map("travel-map-canvas", {
-      center: [50.1109, 8.6821],
-      zoom: 5
-    });
-
-    window.L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      maxZoom: 19,
-      attribution: "&copy; OpenStreetMap contributors"
-    }).addTo(this.map);
-
-    this.featureLayerGroup = window.L.layerGroup().addTo(this.map);
-    this.draftLayerGroup = window.L.layerGroup().addTo(this.map);
-
-    if (this.isEditMode) {
-      this.map.on("click", (e) => this.handleMapClick(e));
-      this.map.on("dblclick", (e) => this.handleMapDoubleClick(e));
-    }
-  }
-
-  bindEvents() {
-    // Public profile pills (event delegation)
-    this.profileFilterPillsEl?.addEventListener("click", (e) => {
-      const btn = e.target.closest("[data-profile-pill]");
-      if (!btn) return;
-      this.selectedFilterProfile = btn.getAttribute("data-profile-pill") || "__ALL__";
-      this.renderProfileFilterPills();
-      this.renderMap();
-    });
-
-    // Editor toolbar
-    this.activeProfileSelect?.addEventListener("change", () => {
-      this.activeProfile = this.activeProfileSelect.value;
-    });
-
-    this.openProfileModalBtn?.addEventListener("click", () => {
-      if (!this.profileModal) return;
-      this.profileModal.hidden = false;
-      this.newProfileNameInput?.focus();
-    });
-    this.closeProfileModalBtns.forEach((btn) => {
-      btn.addEventListener("click", () => {
-        if (this.profileModal) this.profileModal.hidden = true;
-      });
-    });
-    this.profileModal?.addEventListener("click", (e) => {
-      if (e.target === this.profileModal) this.profileModal.hidden = true;
-    });
-    this.addProfileBtn?.addEventListener("click", () => this.addProfile());
-
-    // GitHub modal
-    this.openGhModalBtn?.addEventListener("click", () => {
-      if (this.ghModal) this.ghModal.hidden = false;
-    });
-    this.closeGhModalBtns.forEach((btn) => {
-      btn.addEventListener("click", () => {
-        if (this.ghModal) this.ghModal.hidden = true;
-      });
-    });
-    this.ghModal?.addEventListener("click", (e) => {
-      if (e.target === this.ghModal) this.ghModal.hidden = true;
-    });
-    this.tokenInput?.addEventListener("change", () => this.persistToken());
-    this.rememberCheckbox?.addEventListener("change", () => this.persistToken());
-    this.clearTokenBtn?.addEventListener("click", () => {
-      if (this.tokenInput) this.tokenInput.value = "";
-      window.sessionStorage.removeItem(SESSION_TOKEN_KEY);
-      window.localStorage.removeItem(LOCAL_TOKEN_KEY);
-      this.updateGhBadge();
-      if (this.ghStatusEl) this.ghStatusEl.textContent = "Token entfernt.";
-    });
-    this.verifyBtn?.addEventListener("click", () => this.verifyGitHub());
-
-    // Drawing & entry drawer
-    this.drawModeButtons.forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const mode = btn.getAttribute("data-draw-mode");
-        this.startDrawMode(mode);
-      });
-    });
-    this.drawCancelBtn?.addEventListener("click", () => this.cancelDrawMode());
-    this.finishStreetBtn?.addEventListener("click", () => this.finishStreetDrawing());
-    this.closeDrawerBtn?.addEventListener("click", () => this.closeDrawer());
-    this.saveFeatureBtn?.addEventListener("click", () => this.saveFeatureFromForm());
-    this.deleteSelectedBtn?.addEventListener("click", () => this.deleteSelectedFeature());
-
-    this.gpxFilesInput?.addEventListener("change", (e) => this.handleGpxFiles(e.target.files));
-    this.pushBtn?.addEventListener("click", () => this.pushToGitHub());
-    this.exportBtn?.addEventListener("click", () => this.exportGeoJsonFile());
-
-    // Photo picker modal
-    this.openPhotoPickerBtn?.addEventListener("click", () => this.openPhotoPicker());
-    this.pickerSearchInput?.addEventListener("input", (e) => this.renderPickerGrid(e.target.value));
-    this.pickerReloadBtn?.addEventListener("click", () => this.loadMediaImages(true));
-    this.pickerBlogSelect?.addEventListener("change", (e) => {
-      if (this.pickerBlogCustomInput) {
-        this.pickerBlogCustomInput.value = e.target.value;
-      }
-    });
-    this.pickerCloseBtn?.addEventListener("click", () => this.closePhotoPicker());
-    this.pickerCancelBtn?.addEventListener("click", () => this.closePhotoPicker());
-    this.pickerApplyBtn?.addEventListener("click", () => this.applyPhotoPickerSelection());
-    this.pickerModal?.addEventListener("click", (e) => {
-      if (e.target === this.pickerModal) this.closePhotoPicker();
-    });
-
-    // Lightbox modal
-    this.lightboxCloseBtn?.addEventListener("click", () => this.closeLightbox());
-    this.lightboxPrevBtn?.addEventListener("click", () => {
-      if (this.lbIndex > 0) {
-        this.lbIndex -= 1;
-        this.updateLightboxView();
-      }
-    });
-    this.lightboxNextBtn?.addEventListener("click", () => {
-      if (this.lbIndex < this.lbPhotos.length - 1) {
-        this.lbIndex += 1;
-        this.updateLightboxView();
-      }
-    });
-    this.lightboxModal?.addEventListener("click", (e) => {
-      if (e.target === this.lightboxModal) this.closeLightbox();
-    });
-
-    document.addEventListener("keydown", (e) => {
-      if (e.key !== "Escape") return;
-      if (this.lightboxModal && !this.lightboxModal.hidden) {
-        this.closeLightbox();
-      } else if (this.pickerModal && !this.pickerModal.hidden) {
-        this.closePhotoPicker();
-      } else if (this.ghModal && !this.ghModal.hidden) {
-        this.ghModal.hidden = true;
-      } else if (this.profileModal && !this.profileModal.hidden) {
-        this.profileModal.hidden = true;
-      } else if (this.entryDrawer && !this.entryDrawer.hidden) {
-        this.closeDrawer();
-      }
-    });
-  }
-
-  async loadInitialData() {
-    try {
-      const res = await fetch(GEOJSON_URL, { cache: "no-store" });
-      if (res.ok) {
-        const raw = await res.json();
-        this.collection = normalizeCollection(raw);
+function loadSavedConfigs() {
+  try {
+    const rawLocal = localStorage.getItem(GH_SESSION_STORAGE_KEY);
+    const rawSession = sessionStorage.getItem(GH_SESSION_STORAGE_KEY);
+    const parsed = rawLocal ? JSON.parse(rawLocal) : rawSession ? JSON.parse(rawSession) : null;
+    if (parsed) {
+      const expired = parsed.savedAt && Date.now() - parsed.savedAt > SESSION_TTL_MS;
+      if (expired) {
+        localStorage.removeItem(GH_SESSION_STORAGE_KEY);
       } else {
-        this.collection = normalizeCollection({ type: "FeatureCollection", profiles: {}, features: [] });
+        state.ghConfig = {
+          ...state.ghConfig,
+          owner: parsed.owner || state.ghConfig.owner,
+          repo: parsed.repo || state.ghConfig.repo,
+          branch: parsed.branch || state.ghConfig.branch,
+          filePath: parsed.filePath || state.ghConfig.filePath,
+          token: parsed.token || "",
+          persist: parsed.persist !== undefined ? Boolean(parsed.persist) : true
+        };
+      }
+    }
+  } catch {
+    // Storage-Fehler ignorieren
+  }
+
+  try {
+    const rawMedia = localStorage.getItem(MEDIA_CONFIG_STORAGE_KEY);
+    if (rawMedia) {
+      const parsedMedia = JSON.parse(rawMedia);
+      state.mediaConfig = { ...state.mediaConfig, ...parsedMedia };
+    }
+  } catch {
+    // Storage-Fehler ignorieren
+  }
+
+  try {
+    const savedProfileId = localStorage.getItem(ACTIVE_PROFILE_STORAGE_KEY);
+    if (savedProfileId) {
+      state.selectedActiveProfileId = savedProfileId;
+    }
+  } catch {
+    // Storage-Fehler ignorieren
+  }
+}
+
+function saveGhConfig() {
+  const payload = {
+    owner: state.ghConfig.owner,
+    repo: state.ghConfig.repo,
+    branch: state.ghConfig.branch,
+    filePath: state.ghConfig.filePath,
+    token: state.ghConfig.token,
+    persist: Boolean(state.ghConfig.persist),
+    savedAt: Date.now()
+  };
+  try {
+    if (state.ghConfig.persist) {
+      localStorage.setItem(GH_SESSION_STORAGE_KEY, JSON.stringify(payload));
+      sessionStorage.removeItem(GH_SESSION_STORAGE_KEY);
+    } else {
+      sessionStorage.setItem(GH_SESSION_STORAGE_KEY, JSON.stringify(payload));
+      localStorage.removeItem(GH_SESSION_STORAGE_KEY);
+    }
+  } catch {
+    // Storage-Fehler ignorieren
+  }
+}
+
+function clearSavedGhToken() {
+  state.ghConfig.token = "";
+  try {
+    localStorage.removeItem(GH_SESSION_STORAGE_KEY);
+    sessionStorage.removeItem(GH_SESSION_STORAGE_KEY);
+  } catch {
+    // Storage-Fehler ignorieren
+  }
+}
+
+function saveMediaConfig() {
+  try {
+    localStorage.setItem(MEDIA_CONFIG_STORAGE_KEY, JSON.stringify(state.mediaConfig));
+  } catch {
+    // Storage-Fehler ignorieren
+  }
+}
+
+function saveActiveProfileId(profileId) {
+  try {
+    if (profileId) {
+      localStorage.setItem(ACTIVE_PROFILE_STORAGE_KEY, profileId);
+    } else {
+      localStorage.removeItem(ACTIVE_PROFILE_STORAGE_KEY);
+    }
+  } catch {
+    // Storage-Fehler ignorieren
+  }
+}
+
+function getAllProfiles() {
+  const profiles = Array.isArray(state.collection.profiles) ? [...state.collection.profiles] : [];
+  const hasAnonFeature = state.collection.features.some(
+    (f) => resolveFeatureProfile(f.properties, profiles).isAnonymous
+  );
+  const hasAnonProfile = profiles.some((p) => isAnonymousProfile(p.id || p.name));
+  if ((hasAnonFeature || mode === "edit") && !hasAnonProfile) {
+    profiles.push({ ...ANONYMOUS_PROFILE });
+  }
+  return profiles;
+}
+
+function isFeatureOwnedByActiveProfile(feature) {
+  if (!state.activeProfile) return false;
+  const resolved = resolveFeatureProfile(feature?.properties || {}, state.collection.profiles);
+  if (state.activeProfile.id === ANONYMOUS_PROFILE.id) {
+    return resolved.isAnonymous;
+  }
+  return !resolved.isAnonymous && resolved.id === state.activeProfile.id;
+}
+
+function getVisibleFeatures() {
+  const all = Array.isArray(state.collection.features) ? state.collection.features : [];
+  if (mode === "edit") {
+    if (!state.activeProfile) return [];
+    return all.filter((f) => isFeatureOwnedByActiveProfile(f));
+  }
+
+  return all.filter((f) => {
+    const props = f.properties || {};
+    const resolved = resolveFeatureProfile(props, state.collection.profiles);
+    if (state.selectedProfileId !== "all") {
+      if (state.selectedProfileId === ANONYMOUS_PROFILE.id) {
+        if (!resolved.isAnonymous) return false;
+      } else if (resolved.isAnonymous || resolved.id !== state.selectedProfileId) {
+        return false;
+      }
+    }
+
+    const photos = Array.isArray(props.photos) ? props.photos : [];
+    if (state.selectedCategory === "photos") {
+      return photos.length > 0;
+    }
+    if (state.selectedCategory === "place") {
+      return props.category === "place" || f.geometry?.type === "Point";
+    }
+    if (state.selectedCategory === "street") {
+      return props.category === "street" || f.geometry?.type === "LineString";
+    }
+    return true;
+  });
+}
+
+function openLightbox(photos, startIndex = 0, featureName = "") {
+  if (!Array.isArray(photos) || photos.length === 0) return;
+  const backdrop = document.getElementById("photo-lightbox");
+  if (!backdrop) return;
+
+  state.lightboxPhotos = photos;
+  state.lightboxIndex = Math.max(0, Math.min(startIndex, photos.length - 1));
+  state.lightboxFeatureName = featureName;
+
+  renderLightboxSlide();
+  backdrop.hidden = false;
+}
+
+function renderLightboxSlide() {
+  const photo = state.lightboxPhotos[state.lightboxIndex];
+  if (!photo) return;
+
+  const imgEl = document.getElementById("lightbox-image");
+  const captionEl = document.getElementById("lightbox-caption");
+  const counterEl = document.getElementById("lightbox-counter");
+  const blogLinkEl = document.getElementById("lightbox-blog-link");
+
+  if (imgEl) {
+    const safeUrl = sanitizeSafeUrl(photo.url || photo.path, "/travel/");
+    imgEl.src = safeUrl;
+    imgEl.alt = photo.name || state.lightboxFeatureName || "Reisefoto";
+  }
+
+  if (captionEl) {
+    const parts = [];
+    if (state.lightboxFeatureName) parts.push(state.lightboxFeatureName);
+    if (photo.name) parts.push(photo.name);
+    if (photo.blogTitle) parts.push(`Eintrag: ${photo.blogTitle}`);
+    captionEl.textContent = parts.join(" • ");
+  }
+
+  if (counterEl) {
+    counterEl.textContent =
+      state.lightboxPhotos.length > 1
+        ? `Foto ${state.lightboxIndex + 1} von ${state.lightboxPhotos.length}`
+        : "";
+  }
+
+  if (blogLinkEl) {
+    if (photo.blogUrl) {
+      blogLinkEl.href = sanitizeSafeUrl(photo.blogUrl, "/travel/");
+      blogLinkEl.hidden = false;
+    } else {
+      blogLinkEl.href = "/travel/";
+      blogLinkEl.hidden = false;
+    }
+  }
+}
+
+function closeLightbox() {
+  const backdrop = document.getElementById("photo-lightbox");
+  if (backdrop) {
+    backdrop.hidden = true;
+  }
+}
+
+function createPopupContent(feature) {
+  const props = feature.properties || {};
+  const profile = resolveFeatureProfile(props, state.collection.profiles);
+  const photos = Array.isArray(props.photos) ? props.photos : [];
+
+  const container = document.createElement("div");
+  container.className = "map-popup";
+
+  const title = document.createElement("h3");
+  title.className = "map-popup-title";
+  title.textContent = props.name || "Unbenannter Eintrag";
+  container.appendChild(title);
+
+  const meta = document.createElement("div");
+  meta.className = "map-popup-meta";
+  const badge = document.createElement("span");
+  badge.className = "profile-tag";
+  badge.textContent = profile.name;
+  badge.style.setProperty("--profile-color", profile.color);
+  meta.appendChild(badge);
+
+  if (props.visitedAt) {
+    const dateSpan = document.createElement("span");
+    dateSpan.textContent = props.visitedAt;
+    meta.appendChild(dateSpan);
+  }
+  container.appendChild(meta);
+
+  if (props.notes) {
+    const notesEl = document.createElement("p");
+    notesEl.className = "map-popup-notes";
+    notesEl.textContent = props.notes;
+    container.appendChild(notesEl);
+  }
+
+  if (photos.length > 0) {
+    const gallery = document.createElement("div");
+    gallery.className = "popup-photo-grid";
+    photos.forEach((ph, idx) => {
+      const thumb = document.createElement("img");
+      thumb.className = "popup-photo-thumb";
+      thumb.src = sanitizeSafeUrl(ph.url || ph.path, "/travel/");
+      thumb.alt = ph.name || props.name || "Foto";
+      thumb.loading = "lazy";
+      thumb.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        openLightbox(photos, idx, props.name || "");
+      });
+      gallery.appendChild(thumb);
+    });
+    container.appendChild(gallery);
+  }
+
+  if (mode === "edit" && isFeatureOwnedByActiveProfile(feature)) {
+    const globalIdx = state.collection.features.indexOf(feature);
+    if (globalIdx !== -1) {
+      const editBtn = document.createElement("button");
+      editBtn.type = "button";
+      editBtn.className = "btn btn-secondary btn-compact map-popup-edit-btn";
+      editBtn.textContent = "Bearbeiten";
+      editBtn.addEventListener("click", () => {
+        selectFeatureForEdit(globalIdx);
+      });
+      container.appendChild(editBtn);
+    }
+  }
+
+  return container;
+}
+
+function buildPhotoMarkerIcon(photos, color) {
+  const firstPhoto = photos[0];
+  const imgUrl = sanitizeSafeUrl(firstPhoto?.url || firstPhoto?.path, "");
+  const count = photos.length;
+  const badgeHtml = count > 1 ? `<span class="photo-pin-badge">${count}&times;</span>` : "";
+  const imgHtml = imgUrl
+    ? `<img src="${imgUrl}" alt="" loading="lazy" />`
+    : `<span class="photo-pin-fallback">&#128247;</span>`;
+
+  return window.L.divIcon({
+    className: "photo-pin-wrapper",
+    html: `<div class="photo-pin" style="border-color:${normalizeHexColor(color, "#f97316")}">${imgHtml}${badgeHtml}</div>`,
+    iconSize: [44, 44],
+    iconAnchor: [22, 22],
+    popupAnchor: [0, -22]
+  });
+}
+
+function renderMapFeatures() {
+  if (!map || !dataLayer || !window.L) return;
+  dataLayer.clearLayers();
+
+  const visibleFeatures = getVisibleFeatures();
+  const bounds = [];
+
+  visibleFeatures.forEach((feature) => {
+    const props = feature.properties || {};
+    const profile = resolveFeatureProfile(props, state.collection.profiles);
+    const photos = Array.isArray(props.photos) ? props.photos : [];
+    const geom = feature.geometry;
+    if (!geom) return;
+
+    if (geom.type === "Point" && Array.isArray(geom.coordinates) && geom.coordinates.length >= 2) {
+      const [lon, lat] = geom.coordinates;
+      if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
+      bounds.push([lat, lon]);
+
+      const marker =
+        photos.length > 0
+          ? window.L.marker([lat, lon], { icon: buildPhotoMarkerIcon(photos, profile.color) })
+          : window.L.circleMarker([lat, lon], {
+              radius: 9,
+              color: "#ffffff",
+              weight: 2,
+              fillColor: profile.color,
+              fillOpacity: 0.92
+            });
+
+      marker.bindPopup(() => createPopupContent(feature), { maxWidth: 320 });
+      marker.addTo(dataLayer);
+    } else if (geom.type === "LineString" && Array.isArray(geom.coordinates) && geom.coordinates.length >= 2) {
+      const latLngs = geom.coordinates
+        .map(([lon, lat]) => (Number.isFinite(lat) && Number.isFinite(lon) ? [lat, lon] : null))
+        .filter(Boolean);
+      if (latLngs.length >= 2) {
+        latLngs.forEach((pt) => bounds.push(pt));
+        const polyline = window.L.polyline(latLngs, {
+          color: profile.color,
+          weight: 5,
+          opacity: 0.88
+        });
+        polyline.bindPopup(() => createPopupContent(feature), { maxWidth: 320 });
+        polyline.addTo(dataLayer);
+      }
+    }
+  });
+
+  if (bounds.length > 0 && !state.hasFittedInitialBounds) {
+    state.hasFittedInitialBounds = true;
+    map.fitBounds(bounds, { padding: [36, 36], maxZoom: 14 });
+  }
+}
+
+function renderPublicProfileFilters() {
+  const container = document.getElementById("profile-filter-pills");
+  if (!container) return;
+  container.innerHTML = "";
+
+  const allBtn = document.createElement("button");
+  allBtn.type = "button";
+  allBtn.className = `filter-pill ${state.selectedProfileId === "all" ? "is-active" : ""}`;
+  allBtn.textContent = "Alle Profile";
+  allBtn.addEventListener("click", () => {
+    state.selectedProfileId = "all";
+    renderPublicProfileFilters();
+    renderMapFeatures();
+  });
+  container.appendChild(allBtn);
+
+  getAllProfiles().forEach((prof) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = `filter-pill ${state.selectedProfileId === prof.id ? "is-active" : ""}`;
+    btn.style.setProperty("--profile-color", prof.color);
+
+    const dot = document.createElement("span");
+    dot.className = "pill-dot";
+    dot.style.backgroundColor = prof.color;
+    btn.appendChild(dot);
+
+    const label = document.createElement("span");
+    label.textContent = prof.name;
+    btn.appendChild(label);
+
+    btn.addEventListener("click", () => {
+      state.selectedProfileId = prof.id;
+      renderPublicProfileFilters();
+      renderMapFeatures();
+    });
+    container.appendChild(btn);
+  });
+}
+
+function updateActiveProfileHeader() {
+  const dotEl = document.getElementById("active-profile-dot");
+  const nameEl = document.getElementById("active-profile-name");
+  const countEl = document.getElementById("own-feature-count");
+  const unsavedEl = document.getElementById("unsaved-badge");
+  const pushBtn = document.getElementById("push-github-btn");
+
+  if (state.activeProfile) {
+    if (dotEl) dotEl.style.backgroundColor = state.activeProfile.color;
+    if (nameEl) nameEl.textContent = state.activeProfile.name;
+  } else {
+    if (dotEl) dotEl.style.backgroundColor = "#64748b";
+    if (nameEl) nameEl.textContent = "Kein Profil gewählt";
+  }
+
+  const ownFeatures = getVisibleFeatures();
+  if (countEl) countEl.textContent = String(ownFeatures.length);
+  if (unsavedEl) unsavedEl.hidden = !state.dirty;
+  if (pushBtn) pushBtn.disabled = !state.dirty || !state.ghConfig.token;
+}
+
+function renderOwnFeaturesList() {
+  const listEl = document.getElementById("own-features-list");
+  if (!listEl) return;
+  listEl.innerHTML = "";
+
+  if (!state.activeProfile) {
+    const empty = document.createElement("li");
+    empty.className = "own-feature-empty";
+    empty.textContent = "Bitte zuerst ein Profil im Netflix-Picker auswählen.";
+    listEl.appendChild(empty);
+    return;
+  }
+
+  const ownIndices = [];
+  state.collection.features.forEach((feat, idx) => {
+    if (isFeatureOwnedByActiveProfile(feat)) {
+      ownIndices.push(idx);
+    }
+  });
+
+  if (ownIndices.length === 0) {
+    const empty = document.createElement("li");
+    empty.className = "own-feature-empty";
+    empty.textContent = `Noch keine eigenen Einträge für „${state.activeProfile.name}“ vorhanden.`;
+    listEl.appendChild(empty);
+    return;
+  }
+
+  ownIndices.forEach((globalIdx) => {
+    const feat = state.collection.features[globalIdx];
+    const props = feat.properties || {};
+    const li = document.createElement("li");
+    li.className = `own-feature-item ${state.editingFeatureIndex === globalIdx ? "is-selected" : ""}`;
+
+    const titleBtn = document.createElement("button");
+    titleBtn.type = "button";
+    titleBtn.className = "own-feature-select-btn";
+
+    const nameSpan = document.createElement("span");
+    nameSpan.className = "own-feature-name";
+    nameSpan.textContent = props.name || "Unbenannt";
+    titleBtn.appendChild(nameSpan);
+
+    const metaSpan = document.createElement("span");
+    metaSpan.className = "own-feature-meta";
+    const catLabel = props.category === "street" ? "Straßenzug" : props.category === "photo" ? "Foto-Ort" : "Ort";
+    const photoCount = Array.isArray(props.photos) ? props.photos.length : 0;
+    metaSpan.textContent = `${catLabel}${props.visitedAt ? ` • ${props.visitedAt}` : ""}${photoCount ? ` • ${photoCount} Foto(s)` : ""}`;
+    titleBtn.appendChild(metaSpan);
+
+    titleBtn.addEventListener("click", () => {
+      selectFeatureForEdit(globalIdx);
+      if (map && feat.geometry) {
+        if (feat.geometry.type === "Point") {
+          const [lon, lat] = feat.geometry.coordinates;
+          map.setView([lat, lon], Math.max(map.getZoom(), 14));
+        } else if (feat.geometry.type === "LineString" && feat.geometry.coordinates.length > 0) {
+          const latLngs = feat.geometry.coordinates.map(([lon, lat]) => [lat, lon]);
+          map.fitBounds(latLngs, { padding: [32, 32] });
+        }
+      }
+    });
+
+    li.appendChild(titleBtn);
+    listEl.appendChild(li);
+  });
+}
+
+function renderFeatureFormPhotos() {
+  const previewEl = document.getElementById("feature-photos-preview");
+  if (!previewEl) return;
+  previewEl.innerHTML = "";
+
+  const currentPhotos = Array.isArray(state.draftFeaturePhotos) ? state.draftFeaturePhotos : [];
+  if (currentPhotos.length === 0) {
+    const hint = document.createElement("p");
+    hint.className = "inspector-hint";
+    hint.textContent = "Keine Fotos verknüpft.";
+    previewEl.appendChild(hint);
+    return;
+  }
+
+  currentPhotos.forEach((ph, idx) => {
+    const chip = document.createElement("div");
+    chip.className = "photo-chip";
+
+    const img = document.createElement("img");
+    img.src = sanitizeSafeUrl(ph.url || ph.path, "/travel/");
+    img.alt = ph.name || "Foto";
+    chip.appendChild(img);
+
+    const label = document.createElement("span");
+    label.textContent = ph.blogTitle ? `${ph.name} (${ph.blogTitle})` : ph.name || `Foto ${idx + 1}`;
+    chip.appendChild(label);
+
+    const removeBtn = document.createElement("button");
+    removeBtn.type = "button";
+    removeBtn.className = "photo-chip-remove";
+    removeBtn.setAttribute("aria-label", "Foto entfernen");
+    removeBtn.textContent = "\u00d7";
+    removeBtn.addEventListener("click", () => {
+      state.draftFeaturePhotos.splice(idx, 1);
+      renderFeatureFormPhotos();
+    });
+    chip.appendChild(removeBtn);
+
+    previewEl.appendChild(chip);
+  });
+}
+
+function selectFeatureForEdit(globalIdx) {
+  const feat = state.collection.features[globalIdx];
+  if (!feat) return;
+  if (!isFeatureOwnedByActiveProfile(feat)) {
+    setStatus("Dieses Feature gehört einem anderen Profil und kann hier nicht bearbeitet werden.", "warning");
+    return;
+  }
+
+  state.editingFeatureIndex = globalIdx;
+  state.pendingGeometry = null;
+  state.pendingCategory = null;
+  state.draftFeaturePhotos = Array.isArray(feat.properties?.photos) ? [...feat.properties.photos] : [];
+
+  const form = document.getElementById("feature-form");
+  const titleEl = document.getElementById("feature-form-title");
+  const nameInput = document.getElementById("feature-name");
+  const catSelect = document.getElementById("feature-category");
+  const dateInput = document.getElementById("feature-visited-at");
+  const notesInput = document.getElementById("feature-notes");
+
+  if (form) form.hidden = false;
+  if (titleEl) titleEl.textContent = "Eintrag bearbeiten";
+  if (nameInput) nameInput.value = feat.properties?.name || "";
+  if (catSelect) catSelect.value = feat.properties?.category || "place";
+  if (dateInput) dateInput.value = feat.properties?.visitedAt || "";
+  if (notesInput) notesInput.value = feat.properties?.notes || "";
+
+  renderFeatureFormPhotos();
+  renderOwnFeaturesList();
+}
+
+function openNewFeatureForm(geometry, defaultCategory = "place", initialPhotos = []) {
+  if (!state.activeProfile) {
+    openNetflixProfilePicker();
+    return;
+  }
+
+  state.editingFeatureIndex = null;
+  state.pendingGeometry = geometry;
+  state.pendingCategory = defaultCategory;
+  state.draftFeaturePhotos = [...initialPhotos];
+
+  const form = document.getElementById("feature-form");
+  const titleEl = document.getElementById("feature-form-title");
+  const nameInput = document.getElementById("feature-name");
+  const catSelect = document.getElementById("feature-category");
+  const dateInput = document.getElementById("feature-visited-at");
+  const notesInput = document.getElementById("feature-notes");
+
+  if (form) form.hidden = false;
+  if (titleEl) titleEl.textContent = "Neuen Eintrag speichern";
+  if (nameInput) nameInput.value = initialPhotos[0]?.name ? initialPhotos[0].name.replace(/\.[^.]+$/, "") : "";
+  if (catSelect) catSelect.value = defaultCategory;
+  if (dateInput) dateInput.value = new Date().toISOString().slice(0, 10);
+  if (notesInput) notesInput.value = "";
+
+  renderFeatureFormPhotos();
+}
+
+function hideFeatureForm() {
+  state.editingFeatureIndex = null;
+  state.pendingGeometry = null;
+  state.pendingCategory = null;
+  state.draftFeaturePhotos = [];
+  if (drawTempLayer) {
+    drawTempLayer.clearLayers();
+  }
+  activePolylineDraft = null;
+  const form = document.getElementById("feature-form");
+  if (form) form.hidden = true;
+  renderOwnFeaturesList();
+}
+
+function ensureProfileInCollection(profile) {
+  if (!profile) return;
+  const profiles = Array.isArray(state.collection.profiles) ? [...state.collection.profiles] : [];
+  const idx = profiles.findIndex((p) => p.id === profile.id);
+  const entry = {
+    id: profile.id,
+    name: profile.name,
+    color: normalizeHexColor(profile.color, ANONYMOUS_PROFILE.color)
+  };
+  if (idx === -1) {
+    profiles.push(entry);
+  } else {
+    profiles[idx] = entry;
+  }
+  state.collection.profiles = profiles;
+}
+
+function selectActiveProfile(profile) {
+  state.activeProfile = {
+    id: profile.id,
+    name: profile.name,
+    color: normalizeHexColor(profile.color, ANONYMOUS_PROFILE.color),
+    isAnonymous: isAnonymousProfile(profile.id || profile.name)
+  };
+  ensureProfileInCollection(state.activeProfile);
+  saveActiveProfileId(state.activeProfile.id);
+  hideFeatureForm();
+  updateActiveProfileHeader();
+  renderOwnFeaturesList();
+  renderMapFeatures();
+  closeNetflixProfilePicker();
+  setStatus(`Profil „${state.activeProfile.name}“ aktiv – es werden nur deine eigenen Einträge angezeigt.`, "info");
+}
+
+function openNetflixProfilePicker() {
+  const overlay = document.getElementById("profile-picker-overlay");
+  if (!overlay) return;
+
+  const grid = document.getElementById("netflix-profile-grid");
+  const createPanel = document.getElementById("netflix-create-panel");
+  if (createPanel) createPanel.hidden = true;
+
+  if (grid) {
+    grid.innerHTML = "";
+    const profiles = getAllProfiles();
+
+    profiles.forEach((prof) => {
+      const tile = document.createElement("button");
+      tile.type = "button";
+      tile.className = `netflix-profile-tile ${state.activeProfile?.id === prof.id ? "is-selected" : ""}`;
+      tile.setAttribute("role", "listitem");
+
+      const avatar = document.createElement("div");
+      avatar.className = "netflix-avatar";
+      avatar.style.backgroundColor = normalizeHexColor(prof.color, "#f97316");
+      avatar.textContent = (prof.name || "?").trim().slice(0, 2).toUpperCase();
+      tile.appendChild(avatar);
+
+      const label = document.createElement("span");
+      label.className = "netflix-profile-name";
+      label.textContent = prof.name;
+      tile.appendChild(label);
+
+      tile.addEventListener("click", () => {
+        selectActiveProfile(prof);
+      });
+
+      grid.appendChild(tile);
+    });
+
+    const addTile = document.createElement("button");
+    addTile.type = "button";
+    addTile.className = "netflix-profile-tile netflix-add-tile";
+    addTile.setAttribute("role", "listitem");
+
+    const plusAvatar = document.createElement("div");
+    plusAvatar.className = "netflix-avatar netflix-avatar-plus";
+    plusAvatar.textContent = "+";
+    addTile.appendChild(plusAvatar);
+
+    const plusLabel = document.createElement("span");
+    plusLabel.className = "netflix-profile-name";
+    plusLabel.textContent = "Neues Profil";
+    addTile.appendChild(plusLabel);
+
+    addTile.addEventListener("click", () => {
+      if (createPanel) {
+        createPanel.hidden = false;
+        const nameInput = document.getElementById("netflix-new-profile-name");
+        if (nameInput) nameInput.focus();
+      }
+    });
+
+    grid.appendChild(addTile);
+  }
+
+  overlay.classList.add("is-open");
+  overlay.hidden = false;
+}
+
+function closeNetflixProfilePicker() {
+  const overlay = document.getElementById("profile-picker-overlay");
+  if (!overlay) return;
+  overlay.classList.remove("is-open");
+  overlay.hidden = true;
+}
+
+function renderColorSwatches() {
+  const container = document.getElementById("netflix-color-swatches");
+  const colorInput = document.getElementById("netflix-new-profile-color");
+  if (!container || !colorInput) return;
+  container.innerHTML = "";
+
+  DEFAULT_PROFILE_COLORS.forEach((hex) => {
+    const swatch = document.createElement("button");
+    swatch.type = "button";
+    swatch.className = "color-swatch";
+    swatch.style.backgroundColor = hex;
+    swatch.setAttribute("aria-label", `Farbe ${hex}`);
+    swatch.addEventListener("click", () => {
+      colorInput.value = hex;
+    });
+    container.appendChild(swatch);
+  });
+}
+
+async function loadInitialGeoJson() {
+  const client = new GitHubGeoJsonClient(state.ghConfig);
+  try {
+    const { collection, sha } = await client.loadGeoJson();
+    state.collection = normalizeCollection(collection);
+    state.sha = sha;
+    state.dirty = false;
+  } catch {
+    try {
+      const localRes = await fetch("/data/visited.geojson", { cache: "no-store" });
+      if (localRes.ok) {
+        const localJson = await localRes.json();
+        state.collection = normalizeCollection(localJson);
       }
     } catch {
-      this.collection = normalizeCollection({ type: "FeatureCollection", profiles: {}, features: [] });
+      state.collection = normalizeCollection({ type: "FeatureCollection", profiles: [], features: [] });
     }
-    this.syncProfileControls();
-    this.renderMap();
   }
 
-  getProfileNames() {
-    const names = Object.keys(this.collection.profiles);
-    if (!names.includes("Jurek")) {
-      this.collection.profiles.Jurek = { color: "#f97316" };
-      names.unshift("Jurek");
+  if (mode === "public") {
+    renderPublicProfileFilters();
+  } else {
+    const profiles = getAllProfiles();
+    if (state.selectedActiveProfileId) {
+      const matched = profiles.find((p) => p.id === state.selectedActiveProfileId);
+      if (matched) {
+        state.activeProfile = {
+          id: matched.id,
+          name: matched.name,
+          color: matched.color,
+          isAnonymous: isAnonymousProfile(matched.id)
+        };
+      }
     }
-    if (!names.includes("Anonym")) {
-      this.collection.profiles.Anonym = { color: "#64748b" };
-      names.push("Anonym");
-    }
-    return names;
+    updateActiveProfileHeader();
+    renderOwnFeaturesList();
   }
 
-  syncProfileControls() {
-    const profileNames = this.getProfileNames();
+  renderMapFeatures();
+}
 
-    if (this.activeProfileSelect) {
-      const currentActive = this.activeProfileSelect.value || this.activeProfile || "Jurek";
-      this.activeProfileSelect.textContent = "";
-      profileNames.forEach((name) => {
-        const opt = createElement("option", null, name);
-        opt.value = name;
-        this.activeProfileSelect.appendChild(opt);
-      });
-      this.activeProfile = profileNames.includes(currentActive) ? currentActive : "Jurek";
-      this.activeProfileSelect.value = this.activeProfile;
-    }
-
-    if (this.selectedFilterProfile !== "__ALL__" && !profileNames.includes(this.selectedFilterProfile)) {
-      this.selectedFilterProfile = "__ALL__";
-    }
-    this.renderProfileFilterPills();
+async function pushChangesToGitHub() {
+  if (!state.ghConfig.token) {
+    openModal("github-modal");
+    setStatus("Bitte zuerst einen GitHub Personal Access Token hinterlegen.", "warning");
+    return;
   }
 
-  renderProfileFilterPills() {
-    if (!this.profileFilterPillsEl) return;
-    const profileNames = this.getProfileNames();
-    this.profileFilterPillsEl.textContent = "";
-
-    const allBtn = createElement(
-      "button",
-      `tmap-pill${this.selectedFilterProfile === "__ALL__" ? " is-active" : ""}`,
-      "Alle"
+  const client = new GitHubGeoJsonClient(state.ghConfig);
+  try {
+    setStatus("Prüfe Berechtigungen und speichere auf GitHub...", "info");
+    await client.verifyWriteAccess();
+    const latest = await client.loadGeoJson();
+    const currentSha = latest.sha || state.sha;
+    const profileLabel = state.activeProfile?.name || "Anonym";
+    const result = await client.saveGeoJson(
+      state.collection,
+      currentSha,
+      `feat(travel): update visited.geojson (${profileLabel})`
     );
-    allBtn.type = "button";
-    allBtn.setAttribute("data-profile-pill", "__ALL__");
-    this.profileFilterPillsEl.appendChild(allBtn);
+    state.sha = result.sha || currentSha;
+    state.dirty = false;
+    updateActiveProfileHeader();
+    setStatus("Änderungen erfolgreich in visited.geojson gepusht.", "success");
+  } catch (err) {
+    setStatus(err?.message || "Fehler beim Push nach GitHub.", "error");
+  }
+}
 
-    profileNames.forEach((name) => {
-      const color = this.getProfileColor(name);
-      const isActive = this.selectedFilterProfile === name;
-      const btn = createElement("button", `tmap-pill${isActive ? " is-active" : ""}`);
-      btn.type = "button";
-      btn.setAttribute("data-profile-pill", name);
+async function loadMediaImages() {
+  const client = new GitHubMediaClient(state.mediaConfig);
+  try {
+    setStatus("Lade Bilder aus Repository...", "info");
+    state.images = await client.listImages();
+    renderPhotoPickerGrid();
+    setStatus(`${state.images.length} Bilder geladen.`, "success");
+  } catch (err) {
+    setStatus(err?.message || "Bilder konnten nicht geladen werden.", "error");
+  }
+}
 
-      const dot = createElement("span", "tmap-pill-dot");
-      dot.style.backgroundColor = color;
-      btn.appendChild(dot);
-      btn.appendChild(document.createTextNode(name));
-      this.profileFilterPillsEl.appendChild(btn);
-    });
+async function handleSelectPickerPhoto(imgItem) {
+  state.selectedPickerPhoto = imgItem;
+  const linkBox = document.getElementById("photo-blog-link-box");
+  const urlInput = document.getElementById("photo-blog-url-input");
+  const titleInput = document.getElementById("photo-blog-title-input");
+  const matchesSelect = document.getElementById("photo-blog-matches-select");
+  const confirmBtn = document.getElementById("confirm-photo-selection-btn");
+
+  if (confirmBtn) confirmBtn.disabled = false;
+  if (linkBox) linkBox.hidden = false;
+  if (urlInput) urlInput.value = "https://jessemail.de/travel";
+  if (titleInput) titleInput.value = "";
+  if (matchesSelect) {
+    matchesSelect.innerHTML = "";
+    matchesSelect.hidden = true;
   }
 
-  getFeaturePhotos(feat) {
-    const props = feat?.properties || {};
-    const list = [];
-    if (Array.isArray(props.photos)) {
-      props.photos.forEach((p) => {
-        if (!p || typeof p !== "object") return;
-        const url = sanitizeSafeUrl(p.url || p.rawUrl);
-        if (!url) return;
-        list.push({
-          path: p.path || "",
-          url,
-          rawUrl: sanitizeSafeUrl(p.rawUrl),
-          name: p.name || props.title || "Foto",
-          blogUrl: sanitizeSafeUrl(p.blogUrl),
-          blogTitle: p.blogTitle || ""
+  try {
+    const mediaClient = new GitHubMediaClient(state.mediaConfig);
+    const blogLinks = await mediaClient.findBlogLinksForImage(imgItem.name, {
+      travelFolder: "src/travel",
+      blogBaseUrl: "https://jessemail.de/travel"
+    });
+
+    if (blogLinks.length > 0) {
+      if (urlInput) urlInput.value = blogLinks[0].url;
+      if (titleInput) titleInput.value = blogLinks[0].title;
+
+      if (blogLinks.length > 1 && matchesSelect) {
+        matchesSelect.hidden = false;
+        blogLinks.forEach((match) => {
+          const opt = document.createElement("option");
+          opt.value = match.url;
+          opt.textContent = match.label;
+          opt.dataset.title = match.title;
+          matchesSelect.appendChild(opt);
         });
-      });
+        matchesSelect.addEventListener("change", () => {
+          const chosen = matchesSelect.selectedOptions[0];
+          if (chosen && urlInput) {
+            urlInput.value = chosen.value;
+            if (titleInput && chosen.dataset.title) {
+              titleInput.value = chosen.dataset.title;
+            }
+          }
+        });
+      }
     }
-    const manualUrl = sanitizeSafeUrl(props.photo);
-    if (manualUrl && !list.some((p) => p.url === manualUrl || p.rawUrl === manualUrl)) {
-      list.push({
-        path: "",
-        url: manualUrl,
-        rawUrl: "",
-        name: props.title || "Foto",
-        blogUrl: "",
-        blogTitle: ""
-      });
-    }
-    return list;
+  } catch {
+    // Fallback auf /travel bleibt aktiv
+  }
+}
+
+function renderPhotoPickerGrid() {
+  const grid = document.getElementById("photo-picker-grid");
+  if (!grid) return;
+  grid.innerHTML = "";
+
+  const query = (document.getElementById("photo-search-input")?.value || "").trim().toLowerCase();
+  const filtered = state.images.filter((img) => !query || img.name.toLowerCase().includes(query));
+
+  if (filtered.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "inspector-hint";
+    empty.textContent = "Keine passenden Bilder gefunden.";
+    grid.appendChild(empty);
+    return;
   }
 
-  getFilteredFeatures() {
-    if (this.isEditMode || this.selectedFilterProfile === "__ALL__") {
-      return this.collection.features;
-    }
-    return this.collection.features.filter((feat) => {
-      const profile = feat.properties?.profile || "Anonym";
-      return profile === this.selectedFilterProfile;
+  filtered.forEach((imgItem) => {
+    const card = document.createElement("button");
+    card.type = "button";
+    card.className = `photo-picker-card ${state.selectedPickerPhoto?.name === imgItem.name ? "is-selected" : ""}`;
+
+    const thumb = document.createElement("img");
+    thumb.src = sanitizeSafeUrl(imgItem.publicUrl || imgItem.rawUrl, "");
+    thumb.alt = imgItem.name;
+    thumb.loading = "lazy";
+    thumb.decoding = "async";
+    thumb.addEventListener("error", () => {
+      if (imgItem.rawUrl && thumb.src !== imgItem.rawUrl) {
+        thumb.src = imgItem.rawUrl;
+      }
     });
-  }
+    card.appendChild(thumb);
 
-  getFeatureColor(feat) {
-    const profile = feat.properties?.profile || "Anonym";
-    if (feat.properties?.color) {
-      return feat.properties.color;
-    }
-    return this.collection.profiles[profile]?.color || "#2563eb";
-  }
+    const name = document.createElement("span");
+    name.className = "photo-picker-name";
+    name.textContent = imgItem.name;
+    card.appendChild(name);
 
-  createPhotoMarkerIcon(photos, locationName, color) {
-    const count = photos.length;
-    const firstPhoto = photos[0];
-    const isMulti = count > 1;
-
-    const wrapper = createElement("div", `tmap-photo-pin${isMulti ? " is-multi" : ""}`);
-    wrapper.style.borderColor = color;
-
-    if (isMulti) {
-      wrapper.appendChild(createElement("span", "tmap-photo-pin__stack"));
-    }
-
-    const inner = createElement("div", "tmap-photo-pin__inner");
-    const img = document.createElement("img");
-    img.alt = locationName || firstPhoto.name || "Foto-Marker";
-    img.loading = "lazy";
-    img.referrerPolicy = "no-referrer";
-    attachImageFallback(img, firstPhoto.rawUrl);
-    img.src = firstPhoto.url;
-    inner.appendChild(img);
-    wrapper.appendChild(inner);
-
-    if (isMulti) {
-      const badge = createElement("span", "tmap-photo-pin__badge", `${count}×`);
-      badge.title = `${count} Fotos an diesem Ort`;
-      wrapper.appendChild(badge);
-    }
-
-    return window.L.divIcon({
-      html: wrapper,
-      className: "tmap-photo-marker-wrapper",
-      iconSize: [44, 44],
-      iconAnchor: [22, 22],
-      popupAnchor: [0, -24]
+    card.addEventListener("click", () => {
+      renderPhotoPickerGrid();
+      handleSelectPickerPhoto(imgItem);
     });
+
+    grid.appendChild(card);
+  });
+}
+
+function openModal(id) {
+  const el = document.getElementById(id);
+  if (el) el.hidden = false;
+}
+
+function closeModal(id) {
+  const el = document.getElementById(id);
+  if (el) el.hidden = true;
+}
+
+function initMap() {
+  const mapEl = document.getElementById("travel-map");
+  if (!mapEl) return;
+
+  if (!window.L) {
+    setStatus("Leaflet-Kartenbibliothek konnte nicht geladen werden.", "error");
+    return;
   }
 
-  renderMap() {
-    if (!this.map || !this.featureLayerGroup) {
-      return;
-    }
-    this.featureLayerGroup.clearLayers();
-    const visible = this.getFilteredFeatures();
-    const bounds = [];
+  map = window.L.map(mapEl, {
+    center: [50.0826, 8.2414],
+    zoom: 6
+  });
 
-    visible.forEach((feat) => {
-      const color = this.getFeatureColor(feat);
-      const props = feat.properties || {};
-      const photos = this.getFeaturePhotos(feat);
+  window.L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19,
+    attribution: "&copy; OpenStreetMap contributors"
+  }).addTo(map);
 
-      if (feat.geometry.type === "Point") {
-        const [lon, lat] = feat.geometry.coordinates;
-        if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
-        const marker = photos.length > 0
-          ? window.L.marker([lat, lon], {
-              icon: this.createPhotoMarkerIcon(photos, props.title || "Ort", color)
-            })
-          : window.L.circleMarker([lat, lon], {
-              radius: 8,
-              fillColor: color,
-              color: "#0f172a",
-              weight: 2,
-              opacity: 1,
-              fillOpacity: 0.9
-            });
-        marker.bindPopup(() => this.buildPopupNode(feat, color));
-        if (this.isEditMode) {
-          marker.on("click", () => this.selectFeature(feat.id));
+  dataLayer = window.L.layerGroup().addTo(map);
+  if (mode === "edit") {
+    drawTempLayer = window.L.layerGroup().addTo(map);
+
+    map.on("click", (e) => {
+      const lat = Number.parseFloat(e.latlng.lat.toFixed(6));
+      const lon = Number.parseFloat(e.latlng.lng.toFixed(6));
+
+      if (state.drawMode === "marker") {
+        state.drawMode = null;
+        drawTempLayer.clearLayers();
+        window.L.circleMarker([lat, lon], {
+          radius: 8,
+          color: state.activeProfile?.color || "#f97316"
+        }).addTo(drawTempLayer);
+        openNewFeatureForm({ type: "Point", coordinates: [lon, lat] }, "place", []);
+      } else if (state.drawMode === "photo-marker") {
+        state.drawMode = null;
+        state.pendingPhotoMarkerCoords = [lon, lat];
+        openModal("photo-picker-modal");
+        if (state.images.length === 0) {
+          loadMediaImages();
+        } else {
+          renderPhotoPickerGrid();
         }
-        marker.addTo(this.featureLayerGroup);
-        bounds.push([lat, lon]);
-      } else if (feat.geometry.type === "LineString") {
-        const latLngs = feat.geometry.coordinates
-          .map(([lon, lat]) => [lat, lon])
-          .filter(([lat, lon]) => Number.isFinite(lat) && Number.isFinite(lon));
-        if (latLngs.length < 2) return;
-        const line = window.L.polyline(latLngs, {
-          color,
-          weight: 5,
-          opacity: 0.85
-        });
-        line.bindPopup(() => this.buildPopupNode(feat, color));
-        if (this.isEditMode) {
-          line.on("click", () => this.selectFeature(feat.id));
+      } else if (state.drawMode === "polyline") {
+        if (!activePolylineDraft) {
+          activePolylineDraft = {
+            coords: [[lon, lat]],
+            line: window.L.polyline([[lat, lon]], {
+              color: state.activeProfile?.color || "#f97316",
+              weight: 4,
+              dashArray: "6,4"
+            }).addTo(drawTempLayer)
+          };
+          setStatus("Weitere Punkte auf der Karte klicken – Doppelklick beendet den Straßenzug.", "info");
+        } else {
+          activePolylineDraft.coords.push([lon, lat]);
+          activePolylineDraft.line.setLatLngs(activePolylineDraft.coords.map(([cLon, cLat]) => [cLat, cLon]));
         }
-        line.addTo(this.featureLayerGroup);
-        latLngs.forEach((pt) => bounds.push(pt));
       }
     });
 
-    if (bounds.length > 0 && !this.drawMode) {
-      this.map.fitBounds(bounds, { padding: [32, 32], maxZoom: 15 });
-    }
+    map.on("dblclick", () => {
+      if (state.drawMode === "polyline" && activePolylineDraft && activePolylineDraft.coords.length >= 2) {
+        const finalCoords = [...activePolylineDraft.coords];
+        state.drawMode = null;
+        activePolylineDraft = null;
+        openNewFeatureForm({ type: "LineString", coordinates: finalCoords }, "street", []);
+      }
+    });
   }
+}
 
-  buildPopupNode(feat, color) {
-    const props = feat.properties || {};
-    const photos = this.getFeaturePhotos(feat);
-    const locationName = props.title || "Eintrag";
+function bindEvents() {
+  // Lightbox events
+  document.getElementById("lightbox-close-btn")?.addEventListener("click", closeLightbox);
+  document.getElementById("photo-lightbox")?.addEventListener("click", (e) => {
+    if (e.target.id === "photo-lightbox") closeLightbox();
+  });
+  document.getElementById("lightbox-prev-btn")?.addEventListener("click", () => {
+    if (!state.lightboxPhotos.length) return;
+    state.lightboxIndex = (state.lightboxIndex - 1 + state.lightboxPhotos.length) % state.lightboxPhotos.length;
+    renderLightboxSlide();
+  });
+  document.getElementById("lightbox-next-btn")?.addEventListener("click", () => {
+    if (!state.lightboxPhotos.length) return;
+    state.lightboxIndex = (state.lightboxIndex + 1) % state.lightboxPhotos.length;
+    renderLightboxSlide();
+  });
 
-    const wrap = createElement("div", "tmap-popup");
-    let badgeText = props.category === "street" ? "Straßenzug" : "Ort";
-    if (photos.length > 1) {
-      badgeText = `${photos.length} Fotos`;
-    } else if (photos.length === 1) {
-      badgeText = "Foto";
-    }
-    wrap.appendChild(createElement("span", "tmap-popup__badge", badgeText));
-    wrap.appendChild(createElement("br"));
-
-    const title = createElement("strong", null, locationName);
-    const meta = createElement(
-      "div",
-      null,
-      `Profil: ${props.profile || "Anonym"} · Typ: ${props.category === "street" ? "Straßenzug" : "Ort"}`
-    );
-    meta.style.color = color;
-    wrap.appendChild(title);
-    wrap.appendChild(createElement("br"));
-    wrap.appendChild(meta);
-
-    if (props.date) {
-      wrap.appendChild(createElement("div", null, `Datum: ${props.date}`));
-    }
-    if (props.notes) {
-      wrap.appendChild(createElement("p", null, props.notes));
-    }
-
-    if (photos.length > 0) {
-      const gallery = createElement("div", "tmap-popup__gallery");
-      photos.forEach((photo, idx) => {
-        const btn = createElement("button", "tmap-popup__thumb-btn");
-        btn.type = "button";
-        btn.title = "Klicken zum Vergrößern";
-
-        const img = document.createElement("img");
-        img.alt = photo.name || locationName;
-        img.loading = "lazy";
-        img.referrerPolicy = "no-referrer";
-        attachImageFallback(img, photo.rawUrl);
-        img.src = photo.url;
-
-        btn.appendChild(img);
-        btn.addEventListener("click", (e) => {
-          e.stopPropagation();
-          this.openLightbox(photos, idx, locationName);
-        });
-        gallery.appendChild(btn);
+  // Category filter pills on public map
+  document.querySelectorAll("[data-category-filter]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.selectedCategory = btn.dataset.categoryFilter || "all";
+      document.querySelectorAll("[data-category-filter]").forEach((b) => {
+        b.classList.toggle("is-active", b === btn);
       });
-      wrap.appendChild(gallery);
-      wrap.appendChild(
-        createElement("div", "tmap-popup__hint", "Bild anklicken zum Vergrößern & für den Blog-Link.")
-      );
-    }
-
-    return wrap;
-  }
-
-  openLightbox(photos, startIndex = 0, locationName = "") {
-    if (!this.lightboxModal || !Array.isArray(photos) || photos.length === 0) return;
-    this.lbPhotos = photos.map((p) => ({ ...p, locationName }));
-    this.lbIndex = Math.max(0, Math.min(startIndex, this.lbPhotos.length - 1));
-    this.updateLightboxView();
-    this.lightboxModal.hidden = false;
-  }
-
-  updateLightboxView() {
-    const photo = this.lbPhotos[this.lbIndex];
-    if (!photo) return;
-
-    this.lightboxImgEl.dataset.fallbackTried = "";
-    this.lightboxImgEl.referrerPolicy = "no-referrer";
-    attachImageFallback(this.lightboxImgEl, photo.rawUrl);
-    this.lightboxImgEl.src = photo.url;
-    this.lightboxImgEl.alt = photo.name || photo.locationName || "Verknüpftes Foto";
-
-    this.lightboxTitleEl.textContent = photo.locationName || photo.name || "Fotoansicht";
-    this.lightboxCaptionEl.textContent = photo.blogTitle ? `Eintrag: ${photo.blogTitle}` : (photo.name || "");
-
-    const targetBlogUrl = sanitizeSafeUrl(photo.blogUrl) || DEFAULT_BLOG_URL;
-    this.lightboxBlogLinkEl.href = targetBlogUrl;
-
-    if (this.lbPhotos.length > 1) {
-      this.lightboxNavEl.hidden = false;
-      this.lightboxCounterEl.textContent = `Bild ${this.lbIndex + 1} von ${this.lbPhotos.length}`;
-      this.lightboxPrevBtn.disabled = this.lbIndex === 0;
-      this.lightboxNextBtn.disabled = this.lbIndex === this.lbPhotos.length - 1;
-    } else {
-      this.lightboxNavEl.hidden = true;
-    }
-  }
-
-  closeLightbox() {
-    if (!this.lightboxModal) return;
-    this.lightboxModal.hidden = true;
-    this.lightboxImgEl.src = "";
-  }
-
-  openDrawer(headingText) {
-    if (!this.entryDrawer) return;
-    if (this.drawerTitleEl && headingText) {
-      this.drawerTitleEl.textContent = headingText;
-    }
-    this.entryDrawer.hidden = false;
-  }
-
-  closeDrawer() {
-    if (!this.entryDrawer) return;
-    this.entryDrawer.hidden = true;
-    this.cancelDrawMode();
-    this.selectedFeatureId = null;
-    if (this.deleteSelectedBtn) this.deleteSelectedBtn.disabled = true;
-  }
-
-  renderDraftPhotosList() {
-    if (!this.featurePhotosListEl || !this.featurePhotoCountEl) return;
-    this.featurePhotoCountEl.textContent = String(this.draftPhotos.length);
-    this.featurePhotosListEl.textContent = "";
-
-    if (this.draftPhotos.length === 0) {
-      this.featurePhotosListEl.appendChild(
-        createElement("p", "tmap-card__hint", "Noch keine Fotos verknüpft.")
-      );
-      return;
-    }
-
-    this.draftPhotos.forEach((photo, index) => {
-      const item = createElement("div", "tmap-photo-item");
-
-      const img = document.createElement("img");
-      img.alt = photo.name || "Foto";
-      img.loading = "lazy";
-      img.referrerPolicy = "no-referrer";
-      attachImageFallback(img, photo.rawUrl);
-      img.src = sanitizeSafeUrl(photo.url) || sanitizeSafeUrl(photo.rawUrl);
-      item.appendChild(img);
-
-      const meta = createElement("div", "tmap-photo-item__meta");
-      const titleText = photo.blogTitle ? `${photo.name} (${photo.blogTitle})` : photo.name;
-      meta.appendChild(createElement("div", "tmap-photo-item__title", titleText || "Foto"));
-      meta.appendChild(
-        createElement("div", "tmap-photo-item__url", photo.blogUrl || DEFAULT_BLOG_URL)
-      );
-      item.appendChild(meta);
-
-      const removeBtn = createElement("button", "tmap-pill tmap-pill--ghost", "Entfernen");
-      removeBtn.type = "button";
-      removeBtn.addEventListener("click", () => {
-        this.draftPhotos.splice(index, 1);
-        this.renderDraftPhotosList();
-      });
-      item.appendChild(removeBtn);
-
-      this.featurePhotosListEl.appendChild(item);
+      renderMapFeatures();
     });
-  }
+  });
 
-  selectFeature(featureId) {
-    if (!this.isEditMode) return;
-    this.cancelDrawMode();
-    this.selectedFeatureId = featureId;
-    const feat = this.collection.features.find((f) => f.id === featureId);
-    if (this.deleteSelectedBtn) this.deleteSelectedBtn.disabled = !feat;
-    if (!feat) return;
+  if (mode !== "edit") return;
 
-    const props = feat.properties || {};
-    this.titleInput.value = props.title || "";
-    this.categorySelect.value = props.category || (feat.geometry.type === "LineString" ? "street" : "place");
-    this.dateInput.value = props.date || new Date().toISOString().slice(0, 10);
-    this.notesInput.value = props.notes || "";
-
-    this.draftPhotos = Array.isArray(props.photos) ? props.photos.map((p) => ({ ...p })) : [];
-    this.renderDraftPhotosList();
-    this.photoInput.value = this.draftPhotos.length > 0 ? "" : (props.photo || "");
-    this.openDrawer("Eintrag bearbeiten");
-  }
-
-  clearFeatureForm() {
-    if (!this.titleInput) return;
-    this.titleInput.value = "";
-    this.categorySelect.value = "place";
-    this.dateInput.value = new Date().toISOString().slice(0, 10);
-    this.notesInput.value = "";
-    this.photoInput.value = "";
-    this.draftPhotos = [];
-    this.renderDraftPhotosList();
-  }
-
-  startDrawMode(mode) {
-    this.cancelDrawMode();
-    this.selectedFeatureId = null;
-    if (this.deleteSelectedBtn) this.deleteSelectedBtn.disabled = true;
-    this.clearFeatureForm();
-    if (this.entryDrawer) this.entryDrawer.hidden = true;
-
-    this.drawMode = mode;
-    this.drawModeButtons.forEach((btn) => {
-      btn.classList.toggle("is-active", btn.getAttribute("data-draw-mode") === mode);
-    });
-    if (this.categorySelect) {
-      this.categorySelect.value = mode === "street" ? "street" : "place";
-    }
-    if (this.drawBannerEl) this.drawBannerEl.hidden = false;
-    if (mode === "place") {
-      if (this.drawHintEl) this.drawHintEl.textContent = "Klicke auf die Karte, um den Ort zu setzen.";
-      if (this.finishStreetBtn) this.finishStreetBtn.hidden = true;
-    } else {
-      if (this.drawHintEl) {
-        this.drawHintEl.textContent = "Punkte auf der Karte klicken · Doppelklick oder „Abschließen“.";
-      }
-      if (this.finishStreetBtn) this.finishStreetBtn.hidden = false;
-    }
-  }
-
-  cancelDrawMode() {
-    this.drawMode = null;
-    this.draftPoints = [];
-    this.draftMarker = null;
-    this.draftPolyline = null;
-    this.drawModeButtons.forEach((btn) => btn.classList.remove("is-active"));
-    if (this.finishStreetBtn) this.finishStreetBtn.hidden = true;
-    if (this.drawBannerEl) this.drawBannerEl.hidden = true;
-    if (this.draftLayerGroup) {
-      this.draftLayerGroup.clearLayers();
-    }
-  }
-
-  handleMapClick(e) {
-    if (!this.drawMode || !this.draftLayerGroup) return;
-    const { lat, lng } = e.latlng;
-    const coord = [Number(lng.toFixed(6)), Number(lat.toFixed(6))];
-
-    if (this.drawMode === "place") {
-      this.draftLayerGroup.clearLayers();
-      this.draftPoints = [coord];
-      this.draftMarker = window.L.circleMarker([lat, lng], {
-        radius: 8,
-        color: this.getProfileColor(this.activeProfile),
-        fillColor: this.getProfileColor(this.activeProfile),
-        fillOpacity: 0.9
-      }).addTo(this.draftLayerGroup);
-      this.drawMode = null;
-      this.drawModeButtons.forEach((btn) => btn.classList.remove("is-active"));
-      if (this.drawBannerEl) this.drawBannerEl.hidden = true;
-      this.openDrawer("Neuer Ort");
-      this.titleInput?.focus();
-    } else if (this.drawMode === "street") {
-      this.draftPoints.push(coord);
-      const latLngs = this.draftPoints.map(([lo, la]) => [la, lo]);
-      if (!this.draftPolyline) {
-        this.draftPolyline = window.L.polyline(latLngs, {
-          color: this.getProfileColor(this.activeProfile),
-          weight: 5,
-          dashArray: "6 4"
-        }).addTo(this.draftLayerGroup);
-      } else {
-        this.draftPolyline.setLatLngs(latLngs);
-      }
-      if (this.drawHintEl) {
-        this.drawHintEl.textContent = `${this.draftPoints.length} Punkte · weiter klicken oder „Abschließen“.`;
-      }
-    }
-  }
-
-  handleMapDoubleClick(e) {
-    if (this.drawMode === "street" && this.draftPoints.length >= 2) {
-      window.L.DomEvent.stopPropagation(e);
-      this.finishStreetDrawing();
-    }
-  }
-
-  finishStreetDrawing() {
-    if (this.draftPoints.length < 2) {
-      this.showToast("Bitte mindestens 2 Punkte für einen Straßenzug setzen.");
+  // Netflix profile picker
+  document.getElementById("open-profile-picker-btn")?.addEventListener("click", openNetflixProfilePicker);
+  document.getElementById("netflix-close-picker-btn")?.addEventListener("click", closeNetflixProfilePicker);
+  document.getElementById("netflix-add-profile-btn")?.addEventListener("click", () => {
+    const createPanel = document.getElementById("netflix-create-panel");
+    if (createPanel) createPanel.hidden = false;
+  });
+  document.getElementById("netflix-cancel-profile-btn")?.addEventListener("click", () => {
+    const createPanel = document.getElementById("netflix-create-panel");
+    if (createPanel) createPanel.hidden = true;
+  });
+  document.getElementById("netflix-save-profile-btn")?.addEventListener("click", () => {
+    const nameInput = document.getElementById("netflix-new-profile-name");
+    const colorInput = document.getElementById("netflix-new-profile-color");
+    const rawName = (nameInput?.value || "").trim();
+    if (!rawName) {
+      setStatus("Bitte einen Profilnamen eingeben.", "warning");
       return;
     }
-    this.drawMode = null;
-    this.drawModeButtons.forEach((btn) => btn.classList.remove("is-active"));
-    if (this.finishStreetBtn) this.finishStreetBtn.hidden = true;
-    if (this.drawBannerEl) this.drawBannerEl.hidden = true;
-    this.openDrawer("Neuer Straßenzug");
-    this.titleInput?.focus();
-  }
+    const id = slugifyProfileId(rawName);
+    const color = normalizeHexColor(colorInput?.value || "#f97316", "#f97316");
+    const created = { id, name: rawName, color };
+    ensureProfileInCollection(created);
+    state.dirty = true;
+    if (nameInput) nameInput.value = "";
+    selectActiveProfile(created);
+  });
 
-  getProfileColor(profile) {
-    return this.collection.profiles[profile]?.color || "#2563eb";
-  }
-
-  addProfile() {
-    const name = this.newProfileNameInput?.value.trim() || "";
-    const color = this.newProfileColorInput?.value || "#2563eb";
-    if (!name) {
-      this.showToast("Bitte einen Profilnamen eingeben.");
+  // Draw modes
+  document.getElementById("draw-marker-btn")?.addEventListener("click", () => {
+    if (!state.activeProfile) {
+      openNetflixProfilePicker();
       return;
     }
-    this.collection.profiles[name] = { color };
-    this.activeProfile = name;
-    if (this.newProfileNameInput) this.newProfileNameInput.value = "";
-    this.syncProfileControls();
-    if (this.activeProfileSelect) this.activeProfileSelect.value = name;
-    if (this.profileModal) this.profileModal.hidden = true;
-    this.renderMap();
-    this.showToast(`Profil „${name}“ hinzugefügt.`);
-  }
+    state.drawMode = "marker";
+    activePolylineDraft = null;
+    setStatus("Klicke auf die Karte, um einen Ort zu setzen.", "info");
+  });
 
-  saveFeatureFromForm() {
-    const title = this.titleInput.value.trim();
-    if (!title) {
-      this.showToast("Bitte zuerst einen Titel eingeben.");
-      this.titleInput.focus();
+  document.getElementById("draw-polyline-btn")?.addEventListener("click", () => {
+    if (!state.activeProfile) {
+      openNetflixProfilePicker();
       return;
     }
+    state.drawMode = "polyline";
+    activePolylineDraft = null;
+    drawTempLayer?.clearLayers();
+    setStatus("Klicke Punkte für den Straßenzug ab – Doppelklick zum Abschließen.", "info");
+  });
 
-    const profile = this.activeProfile || "Jurek";
-    const color = this.getProfileColor(profile);
-    const category = this.categorySelect.value === "street" ? "street" : "place";
-    const date = this.dateInput.value || new Date().toISOString().slice(0, 10);
-    const notes = this.notesInput.value.trim();
-    const manualPhoto = this.photoInput.value.trim();
-    const linkedPhotos = this.draftPhotos.map((p) => ({ ...p }));
-    const primaryPhoto = manualPhoto || linkedPhotos[0]?.url || "";
-
-    if (this.draftPoints.length > 0) {
-      if (category === "street" && this.draftPoints.length < 2) {
-        this.showToast("Ein Straßenzug benötigt mindestens 2 Punkte auf der Karte.");
-        return;
-      }
-
-      const isStreet = this.draftPoints.length >= 2;
-      const geometry = isStreet
-        ? { type: "LineString", coordinates: [...this.draftPoints] }
-        : { type: "Point", coordinates: this.draftPoints[0] };
-      const effectiveCategory = isStreet ? "street" : "place";
-      this.categorySelect.value = effectiveCategory;
-
-      const props = {
-        title,
-        category: effectiveCategory,
-        profile,
-        color,
-        date,
-        notes,
-        photo: primaryPhoto
-      };
-      if (linkedPhotos.length > 0) {
-        props.photos = linkedPhotos;
-      }
-
-      const newFeat = {
-        type: "Feature",
-        id: `feat-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-        geometry,
-        properties: props
-      };
-      this.collection.features.push(newFeat);
-      this.cancelDrawMode();
-      this.selectedFeatureId = null;
-      if (this.entryDrawer) this.entryDrawer.hidden = true;
-      this.showToast("Eintrag übernommen (noch nicht gepusht).");
-    } else if (this.selectedFeatureId) {
-      const existing = this.collection.features.find((f) => f.id === this.selectedFeatureId);
-      if (!existing) return;
-      const effectiveCategory = existing.geometry?.type === "LineString" ? "street" : "place";
-      this.categorySelect.value = effectiveCategory;
-      const updatedProps = {
-        ...existing.properties,
-        title,
-        category: effectiveCategory,
-        profile,
-        color,
-        date,
-        notes,
-        photo: primaryPhoto
-      };
-      if (linkedPhotos.length > 0) {
-        updatedProps.photos = linkedPhotos;
-      } else {
-        delete updatedProps.photos;
-      }
-      existing.properties = updatedProps;
-      this.selectedFeatureId = null;
-      if (this.entryDrawer) this.entryDrawer.hidden = true;
-      this.showToast("Änderung übernommen (noch nicht gepusht).");
-    } else {
-      this.showToast("Bitte zuerst einen Ort/Straßenzug einzeichnen oder auf der Karte auswählen.");
+  document.getElementById("place-photo-marker-btn")?.addEventListener("click", () => {
+    if (!state.activeProfile) {
+      openNetflixProfilePicker();
       return;
     }
+    state.drawMode = "photo-marker";
+    setStatus("Klicke auf die Karte, wo der Foto-Marker platziert werden soll.", "info");
+  });
 
-    this.renderMap();
-  }
+  // GPX Import
+  document.getElementById("gpx-file-input")?.addEventListener("change", async (e) => {
+    if (!state.activeProfile) {
+      openNetflixProfilePicker();
+      return;
+    }
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
 
-  deleteSelectedFeature() {
-    if (!this.selectedFeatureId) return;
-    this.collection.features = this.collection.features.filter((f) => f.id !== this.selectedFeatureId);
-    this.selectedFeatureId = null;
-    if (this.deleteSelectedBtn) this.deleteSelectedBtn.disabled = true;
-    this.clearFeatureForm();
-    if (this.entryDrawer) this.entryDrawer.hidden = true;
-    this.renderMap();
-    this.showToast("Eintrag gelöscht (noch nicht gepusht).");
-  }
-
-  async handleGpxFiles(fileList) {
-    if (!fileList || fileList.length === 0) return;
-    const tolerance = Number.parseFloat(this.gpxToleranceSelect?.value) || 0.00005;
-    const profile = this.activeProfile || "Jurek";
-    const color = this.getProfileColor(profile);
     let addedCount = 0;
-
-    for (const file of fileList) {
+    for (const file of files) {
       try {
-        const xml = await file.text();
-        const fallbackName = file.name.replace(/\.gpx$/i, "") || "GPX Import";
-        const feats = parseGpxToFeatures(xml, { profile, color, tolerance, fallbackName });
-        this.collection.features.push(...feats);
-        addedCount += feats.length;
+        const text = await file.text();
+        const parsed = parseGpxToFeatures(text, { profile: state.activeProfile });
+        if (parsed.length > 0) {
+          state.collection.features.push(...parsed);
+          addedCount += parsed.length;
+        }
       } catch (err) {
-        this.showToast(`GPX-Fehler (${file.name}): ${err.message}`);
+        setStatus(err?.message || `Fehler beim Lesen von ${file.name}.`, "error");
       }
     }
 
     if (addedCount > 0) {
-      this.renderMap();
-      this.showToast(`${addedCount} GPX-Einträge importiert (Profil: ${profile}).`);
+      state.dirty = true;
+      updateActiveProfileHeader();
+      renderOwnFeaturesList();
+      renderMapFeatures();
+      setStatus(`${addedCount} GPX-Eintrag/Einträge für „${state.activeProfile.name}“ importiert.`, "success");
     }
-    this.gpxFilesInput.value = "";
-  }
+    e.target.value = "";
+  });
 
-  createMediaClient() {
-    const owner = this.ownerInput?.value.trim() || "dumpeldown";
-    const repo = this.repoInput?.value.trim() || "jessemail";
-    const branch = this.branchInput?.value.trim() || "main";
-    const token = this.tokenInput?.value.trim() || "";
-    const repoKey = `${owner}/${repo}@${branch}:${Boolean(token)}`;
-
-    if (!this.mediaClient || this.mediaRepoKey !== repoKey) {
-      this.mediaRepoKey = repoKey;
-      this.availableImages = [];
-      this.blogLookupCache.clear();
-      this.mediaClient = new GitHubMediaClient({
-        owner,
-        repo,
-        branch,
-        folderPath: "src/assets/img/uploads",
-        publicBaseUrl: "/assets/img/optimized",
-        travelFolder: "src/travel",
-        blogBaseUrl: "/travel",
-        token
-      });
-    }
-    return this.mediaClient;
-  }
-
-  async loadMediaImages(forceRefresh = false) {
-    if (!this.pickerStatusEl || !this.pickerGridEl) return;
-    const client = this.createMediaClient();
-    if (!forceRefresh && this.availableImages.length > 0) {
-      this.renderPickerGrid(this.pickerSearchInput?.value || "");
+  // Feature form submit / delete / cancel
+  document.getElementById("feature-form")?.addEventListener("submit", (e) => {
+    e.preventDefault();
+    if (!state.activeProfile) {
+      openNetflixProfilePicker();
       return;
     }
 
-    this.pickerStatusEl.textContent = "Lade Fotos aus dem Repository...";
-    this.pickerGridEl.textContent = "";
-    try {
-      if (forceRefresh) {
-        this.blogLookupCache.clear();
+    const name = (document.getElementById("feature-name")?.value || "").trim() || "Unbenannter Eintrag";
+    const category = document.getElementById("feature-category")?.value || "place";
+    const visitedAt = (document.getElementById("feature-visited-at")?.value || "").trim();
+    const notes = (document.getElementById("feature-notes")?.value || "").trim();
+    const photos = Array.isArray(state.draftFeaturePhotos) ? [...state.draftFeaturePhotos] : [];
+
+    const baseProps = {
+      name,
+      category: photos.length > 0 && category === "place" ? "photo" : category,
+      visitedAt,
+      notes,
+      photos,
+      profileId: state.activeProfile.id,
+      profileName: state.activeProfile.name,
+      profileColor: state.activeProfile.color
+    };
+
+    if (state.editingFeatureIndex !== null) {
+      const existing = state.collection.features[state.editingFeatureIndex];
+      if (existing) {
+        state.collection.features[state.editingFeatureIndex] = {
+          ...existing,
+          properties: {
+            ...(existing.properties || {}),
+            ...baseProps,
+            id: existing.properties?.id || `feat-${Date.now()}`
+          }
+        };
       }
-      this.availableImages = await client.listImages();
-      this.pickerStatusEl.textContent = `${this.availableImages.length} Foto(s) gefunden.`;
-      this.renderPickerGrid(this.pickerSearchInput?.value || "");
-    } catch (err) {
-      this.pickerStatusEl.textContent = `Fehler beim Laden der Fotos: ${err.message}`;
-    }
-  }
-
-  async getCachedBlogMatches(image) {
-    const client = this.createMediaClient();
-    const cacheKey = `${client.owner}/${client.repo}@${client.branch}:${image.name}`;
-    if (this.blogLookupCache.has(cacheKey)) {
-      return this.blogLookupCache.get(cacheKey);
-    }
-    const promise = client.findTravelBlogLinksForImage(image.name).catch(() => []);
-    this.blogLookupCache.set(cacheKey, promise);
-    return promise;
-  }
-
-  async resolveBlogMatchesForImage(image) {
-    if (!this.pickerBlogSelect || !this.pickerBlogCustomInput) return;
-    this.pickerBlogSelect.textContent = "";
-
-    const fallbackOpt = createElement("option", null, `Standard: ${DEFAULT_BLOG_URL}`);
-    fallbackOpt.value = DEFAULT_BLOG_URL;
-    this.pickerBlogSelect.appendChild(fallbackOpt);
-
-    try {
-      const matches = await this.getCachedBlogMatches(image);
-      matches.forEach((m) => {
-        const opt = createElement("option", null, `${m.label} (${m.url})`);
-        opt.value = m.url;
-        opt.dataset.blogTitle = m.label;
-        this.pickerBlogSelect.appendChild(opt);
-      });
-
-      if (matches.length > 0) {
-        this.pickerBlogSelect.value = matches[0].url;
-        this.pickerBlogCustomInput.value = matches[0].url;
-      } else {
-        this.pickerBlogSelect.value = DEFAULT_BLOG_URL;
-        this.pickerBlogCustomInput.value = DEFAULT_BLOG_URL;
-      }
-    } catch {
-      this.pickerBlogCustomInput.value = DEFAULT_BLOG_URL;
-    }
-  }
-
-  renderPickerGrid(filterText = "") {
-    if (!this.pickerGridEl) return;
-    this.pickerGridEl.textContent = "";
-    const q = filterText.trim().toLowerCase();
-    const filtered = this.availableImages.filter((img) => !q || img.name.toLowerCase().includes(q));
-
-    if (filtered.length === 0) {
-      this.pickerGridEl.appendChild(
-        createElement("p", "tmap-card__hint", "Keine passenden Fotos gefunden.")
-      );
-      return;
-    }
-
-    filtered.forEach((img) => {
-      const isSelected = this.selectedPickerImages.some((s) => s.name === img.name);
-      const card = createElement("button", `tmap-picker-card${isSelected ? " is-selected" : ""}`);
-      card.type = "button";
-
-      const thumbBox = createElement("div", "tmap-thumb-box is-loading");
-      const thumb = document.createElement("img");
-      thumb.alt = img.name;
-      thumb.loading = "lazy";
-      thumb.decoding = "async";
-      thumb.referrerPolicy = "no-referrer";
-
-      const fallback = createElement("div", "tmap-thumb-fallback", "Vorschau lädt...");
-      attachImageFallback(
-        thumb,
-        img.rawUrl,
-        () => thumbBox.classList.remove("is-loading", "is-error"),
-        () => {
-          thumbBox.classList.remove("is-loading");
-          thumbBox.classList.add("is-error");
-          fallback.textContent = "Keine Vorschau";
-        }
-      );
-
-      thumb.src = img.publicUrl;
-      if (thumb.complete && thumb.naturalWidth > 0) {
-        thumbBox.classList.remove("is-loading", "is-error");
-      }
-
-      thumbBox.appendChild(thumb);
-      thumbBox.appendChild(fallback);
-      card.appendChild(thumbBox);
-
-      card.appendChild(createElement("div", "tmap-picker-card__name", img.name));
-
-      const subLabel = createElement("div", "tmap-picker-card__sub", "Blog-Link prüfen...");
-      card.appendChild(subLabel);
-
-      this.getCachedBlogMatches(img).then((matches) => {
-        if (matches.length > 0) {
-          subLabel.textContent = matches[0].h1Text || matches[0].postTitle;
-          subLabel.classList.add("has-match");
-        } else {
-          subLabel.textContent = DEFAULT_BLOG_URL;
+    } else if (state.pendingGeometry) {
+      state.collection.features.push({
+        type: "Feature",
+        geometry: state.pendingGeometry,
+        properties: {
+          id: `feat-${Date.now()}`,
+          ...baseProps
         }
       });
-
-      card.addEventListener("click", async () => {
-        const existingIdx = this.selectedPickerImages.findIndex((s) => s.name === img.name);
-        if (existingIdx >= 0) {
-          this.selectedPickerImages.splice(existingIdx, 1);
-        } else {
-          this.selectedPickerImages.push({ ...img });
-        }
-        this.renderPickerGrid(this.pickerSearchInput?.value || "");
-        if (this.selectedPickerImages.length > 0) {
-          await this.resolveBlogMatchesForImage(
-            this.selectedPickerImages[this.selectedPickerImages.length - 1]
-          );
-        }
-      });
-
-      this.pickerGridEl.appendChild(card);
-    });
-  }
-
-  async openPhotoPicker() {
-    if (!this.pickerModal) return;
-    this.selectedPickerImages = [];
-    if (this.pickerSearchInput) this.pickerSearchInput.value = "";
-    if (this.pickerBlogCustomInput) this.pickerBlogCustomInput.value = DEFAULT_BLOG_URL;
-    if (this.pickerBlogSelect) {
-      this.pickerBlogSelect.textContent = "";
-      const opt = createElement("option", null, `Standard: ${DEFAULT_BLOG_URL}`);
-      opt.value = DEFAULT_BLOG_URL;
-      this.pickerBlogSelect.appendChild(opt);
     }
-    this.pickerModal.hidden = false;
-    await this.loadMediaImages(false);
-  }
 
-  closePhotoPicker() {
-    if (!this.pickerModal) return;
-    this.pickerModal.hidden = true;
-    this.selectedPickerImages = [];
-  }
+    state.dirty = true;
+    hideFeatureForm();
+    updateActiveProfileHeader();
+    renderOwnFeaturesList();
+    renderMapFeatures();
+    setStatus("Eintrag lokal aktualisiert – mit „Zu GitHub pushen“ veröffentlichen.", "info");
+  });
 
-  applyPhotoPickerSelection() {
-    if (this.selectedPickerImages.length === 0) {
-      if (this.pickerStatusEl) {
-        this.pickerStatusEl.textContent = "Bitte mindestens ein Foto auswählen.";
+  document.getElementById("delete-feature-btn")?.addEventListener("click", () => {
+    if (state.editingFeatureIndex === null) return;
+    const feat = state.collection.features[state.editingFeatureIndex];
+    if (!feat || !isFeatureOwnedByActiveProfile(feat)) return;
+    state.collection.features.splice(state.editingFeatureIndex, 1);
+    state.dirty = true;
+    hideFeatureForm();
+    updateActiveProfileHeader();
+    renderOwnFeaturesList();
+    renderMapFeatures();
+    setStatus("Eintrag entfernt.", "info");
+  });
+
+  document.getElementById("cancel-feature-btn")?.addEventListener("click", hideFeatureForm);
+
+  // Modals open / close
+  document.getElementById("open-github-modal-btn")?.addEventListener("click", () => {
+    const ownerEl = document.getElementById("gh-owner");
+    const repoEl = document.getElementById("gh-repo");
+    const branchEl = document.getElementById("gh-branch");
+    const pathEl = document.getElementById("gh-path");
+    const tokenEl = document.getElementById("gh-token");
+    const persistEl = document.getElementById("gh-persist-session");
+
+    if (ownerEl) ownerEl.value = state.ghConfig.owner;
+    if (repoEl) repoEl.value = state.ghConfig.repo;
+    if (branchEl) branchEl.value = state.ghConfig.branch;
+    if (pathEl) pathEl.value = state.ghConfig.filePath;
+    if (tokenEl) tokenEl.value = state.ghConfig.token;
+    if (persistEl) persistEl.checked = Boolean(state.ghConfig.persist);
+    openModal("github-modal");
+  });
+
+  document.getElementById("open-media-modal-btn")?.addEventListener("click", () => {
+    const ownerEl = document.getElementById("media-owner");
+    const repoEl = document.getElementById("media-repo");
+    const branchEl = document.getElementById("media-branch");
+    const folderEl = document.getElementById("media-folder");
+    const pubEl = document.getElementById("media-public-base");
+    const tokenEl = document.getElementById("media-token");
+
+    if (ownerEl) ownerEl.value = state.mediaConfig.owner;
+    if (repoEl) repoEl.value = state.mediaConfig.repo;
+    if (branchEl) branchEl.value = state.mediaConfig.branch;
+    if (folderEl) folderEl.value = state.mediaConfig.folderPath;
+    if (pubEl) pubEl.value = state.mediaConfig.publicBaseUrl;
+    if (tokenEl) tokenEl.value = state.mediaConfig.token;
+    openModal("media-modal");
+  });
+
+  document.querySelectorAll("[data-close-modal]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const targetId = btn.dataset.closeModal;
+      if (targetId) closeModal(targetId);
+    });
+  });
+
+  document.getElementById("github-config-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    state.ghConfig = {
+      owner: (document.getElementById("gh-owner")?.value || "dumpeldown").trim(),
+      repo: (document.getElementById("gh-repo")?.value || "jessemail").trim(),
+      branch: (document.getElementById("gh-branch")?.value || "main").trim(),
+      filePath: (document.getElementById("gh-path")?.value || "src/data/visited.geojson").trim(),
+      token: (document.getElementById("gh-token")?.value || "").trim(),
+      persist: Boolean(document.getElementById("gh-persist-session")?.checked)
+    };
+    saveGhConfig();
+    closeModal("github-modal");
+    await loadInitialGeoJson();
+    updateActiveProfileHeader();
+    setStatus("GitHub-Konfiguration gespeichert und GeoJSON neu geladen.", "success");
+  });
+
+  document.getElementById("gh-clear-token-btn")?.addEventListener("click", () => {
+    clearSavedGhToken();
+    const tokenEl = document.getElementById("gh-token");
+    if (tokenEl) tokenEl.value = "";
+    updateActiveProfileHeader();
+    setStatus("Gespeichertes Token gelöscht.", "info");
+  });
+
+  document.getElementById("media-config-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    state.mediaConfig = {
+      owner: (document.getElementById("media-owner")?.value || "dumpeldown").trim(),
+      repo: (document.getElementById("media-repo")?.value || "jessemail").trim(),
+      branch: (document.getElementById("media-branch")?.value || "main").trim(),
+      folderPath: (document.getElementById("media-folder")?.value || "src/assets/img/uploads").trim(),
+      publicBaseUrl: (document.getElementById("media-public-base")?.value || "https://jessemail.de/assets/img/uploads").trim(),
+      token: (document.getElementById("media-token")?.value || "").trim()
+    };
+    saveMediaConfig();
+    closeModal("media-modal");
+    await loadMediaImages();
+  });
+
+  document.getElementById("open-photo-picker-btn")?.addEventListener("click", () => {
+    state.pendingPhotoMarkerCoords = null;
+    state.selectedPickerPhoto = null;
+    const confirmBtn = document.getElementById("confirm-photo-selection-btn");
+    if (confirmBtn) confirmBtn.disabled = true;
+    const linkBox = document.getElementById("photo-blog-link-box");
+    if (linkBox) linkBox.hidden = true;
+    openModal("photo-picker-modal");
+    if (state.images.length === 0) {
+      loadMediaImages();
+    } else {
+      renderPhotoPickerGrid();
+    }
+  });
+
+  document.getElementById("photo-search-input")?.addEventListener("input", renderPhotoPickerGrid);
+  document.getElementById("refresh-photos-btn")?.addEventListener("click", loadMediaImages);
+
+  document.getElementById("confirm-photo-selection-btn")?.addEventListener("click", () => {
+    if (!state.selectedPickerPhoto) return;
+    const blogUrl = (document.getElementById("photo-blog-url-input")?.value || "https://jessemail.de/travel").trim();
+    const blogTitle = (document.getElementById("photo-blog-title-input")?.value || "").trim();
+
+    const photoObj = {
+      name: state.selectedPickerPhoto.name,
+      path: state.selectedPickerPhoto.path,
+      url: state.selectedPickerPhoto.publicUrl || state.selectedPickerPhoto.rawUrl,
+      blogUrl,
+      blogTitle
+    };
+
+    closeModal("photo-picker-modal");
+
+    if (state.pendingPhotoMarkerCoords) {
+      const [lon, lat] = state.pendingPhotoMarkerCoords;
+      state.pendingPhotoMarkerCoords = null;
+      openNewFeatureForm({ type: "Point", coordinates: [lon, lat] }, "photo", [photoObj]);
+    } else {
+      if (!Array.isArray(state.draftFeaturePhotos)) {
+        state.draftFeaturePhotos = [];
       }
-      return;
+      state.draftFeaturePhotos.push(photoObj);
+      renderFeatureFormPhotos();
     }
+  });
 
-    const customUrl = sanitizeSafeUrl(this.pickerBlogCustomInput?.value) || DEFAULT_BLOG_URL;
-    const selectedOpt = this.pickerBlogSelect?.options?.[this.pickerBlogSelect.selectedIndex];
-    const blogTitle = selectedOpt && selectedOpt.value === customUrl
-      ? (selectedOpt.dataset?.blogTitle || "")
-      : "";
+  document.getElementById("push-github-btn")?.addEventListener("click", pushChangesToGitHub);
+}
 
-    this.selectedPickerImages.forEach((img) => {
-      const entry = {
-        path: img.path,
-        url: img.publicUrl,
-        rawUrl: img.rawUrl || "",
-        name: img.name,
-        blogUrl: customUrl,
-        blogTitle
-      };
-      if (!this.draftPhotos.some((p) => p.name === entry.name && p.url === entry.url)) {
-        this.draftPhotos.push(entry);
-      }
-    });
+async function init() {
+  loadSavedConfigs();
+  initMap();
+  bindEvents();
 
-    this.renderDraftPhotosList();
-    this.closePhotoPicker();
-  }
-
-  createClient() {
-    this.persistToken();
-    return new GitHubSyncClient({
-      owner: this.ownerInput?.value.trim() || "dumpeldown",
-      repo: this.repoInput?.value.trim() || "jessemail",
-      branch: this.branchInput?.value.trim() || "main",
-      token: this.tokenInput?.value.trim() || "",
-      path: REPO_GEOJSON_PATH
-    });
-  }
-
-  async verifyGitHub() {
-    if (this.ghStatusEl) this.ghStatusEl.textContent = "Prüfe Verbindung...";
-    try {
-      const info = await this.createClient().verifyConnection();
-      if (this.ghStatusEl) {
-        this.ghStatusEl.textContent = `Verbunden mit ${info.fullName} (Push-Recht: ${info.canPush ? "ja" : "unbestätigt/nein"}).`;
-      }
-    } catch (err) {
-      if (this.ghStatusEl) this.ghStatusEl.textContent = err.message;
-    }
-  }
-
-  async pushToGitHub() {
-    const token = this.tokenInput?.value.trim();
-    if (!token) {
-      if (this.ghModal) this.ghModal.hidden = false;
-      if (this.ghStatusEl) this.ghStatusEl.textContent = "Bitte zuerst einen GitHub PAT eingeben.";
-      this.tokenInput?.focus();
-      return;
-    }
-    this.showToast("Pushe nach GitHub...");
-    try {
-      const client = this.createClient();
-      const res = await client.pushGeoJson(
-        this.collection,
-        this.commitMsgInput?.value.trim() || "feat(travel): update visited locations and tracks"
-      );
-      this.showToast(
-        res.commitSha
-          ? `Erfolgreich gepusht (Commit ${res.commitSha.slice(0, 7)}).`
-          : "Erfolgreich nach GitHub gepusht."
-      );
-    } catch (err) {
-      this.showToast(`Push fehlgeschlagen: ${err.message}`);
-    }
-  }
-
-  exportGeoJsonFile() {
-    const blob = new Blob([JSON.stringify(this.collection, null, 2) + "\n"], {
-      type: "application/geo+json;charset=utf-8"
-    });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "visited.geojson";
-    a.click();
-    URL.revokeObjectURL(url);
+  if (mode === "edit") {
+    renderColorSwatches();
+    await loadInitialGeoJson();
+    openNetflixProfilePicker();
+  } else {
+    await loadInitialGeoJson();
   }
 }
 
-document.querySelectorAll("[data-travel-map-root]").forEach((root) => {
-  new TravelMapApp(root);
-});
+init();
