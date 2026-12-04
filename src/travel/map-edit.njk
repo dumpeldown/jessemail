@@ -1,276 +1,309 @@
 ---
-layout: layouts/base.njk
-title: Travel Map Editor
-description: Orte, Straßenzüge und Fotos in der Travel Map bearbeiten und mit GitHub synchronisieren.
-bodyClass: travel-map-body travel-map-edit-body
-pageStyles:
-  - /assets/css/travel-map.css
+layout: base.njk
+title: Travel Map Editor – Jesse Mail
+description: Orte, Straßenzüge und verknüpfte Fotos auf der Travel Map bearbeiten und in GitHub speichern.
 ---
 
-<section class="travel-map-page travel-map-edit-page" data-map-mode="edit">
-  <!-- Prominenter Netflix-Style Profil-Picker beim Wechsel auf /travel/map/edit -->
-  <div id="profile-picker-overlay" class="netflix-picker-overlay is-open" role="dialog" aria-modal="true" aria-labelledby="netflix-picker-title">
-    <div class="netflix-picker-container">
-      <div class="netflix-picker-header">
-        <span class="netflix-picker-eyebrow">Travel Map Editor</span>
-        <h1 id="netflix-picker-title" class="netflix-picker-title">Wer bearbeitet heute?</h1>
-        <p class="netflix-picker-subtitle">Wähle dein Profil für <code>/travel/map/edit</code> – auf der Karte werden danach nur deine eigenen Einträge angezeigt.</p>
-      </div>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+<link rel="stylesheet" href="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.css" crossorigin="" />
+<link rel="stylesheet" href="/assets/css/travel-map.css" />
 
-      <div id="netflix-profile-grid" class="netflix-profile-grid" role="list"></div>
-
-      <div id="netflix-create-panel" class="netflix-create-panel" hidden>
-        <h2 class="netflix-create-title">Neues Profil anlegen</h2>
-        <div class="netflix-create-row">
-          <div class="field-group">
-            <label for="netflix-new-profile-name">Profilname</label>
-            <input id="netflix-new-profile-name" type="text" placeholder="z. B. Jurek, Anna, Max" maxlength="40" />
-          </div>
-          <div class="field-group">
-            <label for="netflix-new-profile-color">Track-Farbe</label>
-            <div class="color-picker-row">
-              <input id="netflix-new-profile-color" type="color" value="#f97316" />
-              <div id="netflix-color-swatches" class="color-swatches" aria-label="Vorgeschlagene Farben"></div>
-            </div>
-          </div>
-        </div>
-        <div class="netflix-create-actions">
-          <button id="netflix-save-profile-btn" type="button" class="btn btn-primary">Profil erstellen &amp; übernehmen</button>
-          <button id="netflix-cancel-profile-btn" type="button" class="btn btn-secondary">Abbrechen</button>
-        </div>
-      </div>
-
-      <div class="netflix-picker-footer">
-        <button id="netflix-add-profile-btn" type="button" class="btn btn-secondary">+ Neues Profil</button>
-        <button id="netflix-close-picker-btn" type="button" class="btn btn-ghost">Picker schließen</button>
-        <a href="/travel/map/" class="btn btn-ghost">Zur öffentlichen Karte</a>
-      </div>
+<section class="tmap-page tmap-admin" data-tmap-admin>
+  <header class="tmap-header">
+    <div>
+      <p class="tmap-eyebrow">Travel Journal · Editor</p>
+      <h1>Travel Map bearbeiten</h1>
+      <p class="tmap-subtitle">
+        Orte und Straßenzüge einzeichnen, GPX-Dateien importieren, Fotos verknüpfen und nach GitHub hochladen.
+      </p>
     </div>
-  </div>
-
-  <header class="travel-map-header">
-    <div class="travel-map-title-block">
-      <h1>Travel Map Editor</h1>
-      <p class="travel-map-subtitle">Nur deine eigenen Einträge werden hier bearbeitet – öffentliche Gesamtkarte unter <a href="/travel/map/">/travel/map/</a>.</p>
+    <div class="tmap-actions">
+      <a class="tmap-pill tmap-pill--ghost" href="/travel/map/">Öffentliche Karte</a>
+      <button type="button" class="tmap-pill tmap-pill--ghost" data-open-profile-picker title="Aktives Profil wechseln oder anlegen">
+        Profil: <strong data-active-profile-label>Anonym</strong>
+      </button>
+      <button type="button" class="tmap-pill" data-open-gh-modal>
+        <span data-gh-badge>GitHub</span>
+      </button>
+      <button type="button" class="tmap-pill tmap-pill--primary" data-gh-push>Hochladen</button>
+      <button type="button" class="tmap-pill tmap-pill--ghost" data-export-geojson title="Als GeoJSON herunterladen">Export</button>
     </div>
-
-    <div class="active-profile-banner" aria-live="polite">
-      <span class="active-profile-dot" id="active-profile-dot"></span>
-      <span class="active-profile-label">Aktives Profil: <strong id="active-profile-name">Kein Profil gewählt</strong></span>
-      <button id="open-profile-picker-btn" type="button" class="btn btn-secondary btn-compact">Profil wechseln</button>
-    </div>
-
-    <nav class="travel-map-nav" aria-label="Karten-Navigation">
-      <a href="/travel/map/" class="btn btn-secondary">Public Map</a>
-      <a href="/travel/" class="btn btn-ghost">Travel Blog</a>
-    </nav>
   </header>
 
-  <section class="editor-toolbar" aria-label="Editor-Werkzeuge und GitHub-Sync">
-    <div class="toolbar-group">
-      <button id="draw-marker-btn" type="button" class="btn btn-secondary">Ort setzen</button>
-      <button id="draw-polyline-btn" type="button" class="btn btn-secondary">Straßenzug zeichnen</button>
-      <button id="place-photo-marker-btn" type="button" class="btn btn-secondary">Foto-Marker setzen</button>
-      <label class="btn btn-secondary file-upload-btn" for="gpx-file-input">
+  <div class="tmap-status" role="status" aria-live="polite" data-tmap-status>
+    Lade Travel-Map-Daten…
+  </div>
+
+  <div class="tmap-admin-toolbar">
+    <div class="tmap-tool-group">
+      <button type="button" class="tmap-btn tmap-btn--small" data-mode="select">Auswählen / Verschieben</button>
+      <button type="button" class="tmap-btn tmap-btn--small" data-mode="marker">+ Ort setzen</button>
+      <button type="button" class="tmap-btn tmap-btn--small" data-mode="polyline">+ Straßenzug zeichnen</button>
+      <button type="button" class="tmap-btn tmap-btn--small" data-mode="photo-marker">📷 Foto-Marker setzen</button>
+      <label class="tmap-btn tmap-btn--small tmap-btn--file">
         GPX Import
-        <input id="gpx-file-input" type="file" accept=".gpx,application/gpx+xml,application/xml,text/xml" multiple hidden />
+        <input type="file" accept=".gpx,application/gpx+xml,application/xml,text/xml" multiple data-gpx-input hidden />
       </label>
     </div>
-
-    <div class="toolbar-group">
-      <button id="open-github-modal-btn" type="button" class="btn btn-secondary">GitHub Repo verbinden</button>
-      <button id="open-media-modal-btn" type="button" class="btn btn-secondary">Foto-Repo verbinden</button>
-      <button id="push-github-btn" type="button" class="btn btn-primary" disabled>Zu GitHub pushen</button>
+    <div class="tmap-tool-group">
+      <label class="tmap-toggle" title="Wenn aktiv, werden Einträge anderer Profile oder anonymer Einträge in der Bearbeitungsansicht ausgeblendet">
+        <input type="checkbox" data-own-only-toggle checked />
+        <span>Nur mein Profil anzeigen</span>
+      </label>
+      <button type="button" class="tmap-btn tmap-btn--small tmap-btn--danger" data-delete-selected disabled>Auswahl löschen</button>
     </div>
-  </section>
+  </div>
 
-  <div id="status-banner" class="status-banner" role="status" aria-live="polite"></div>
-
-  <div class="editor-layout">
-    <div class="map-column">
-      <div id="travel-map" class="travel-map-canvas" aria-label="Interaktive Bearbeitungskarte"></div>
+  <div class="tmap-layout tmap-layout--admin">
+    <div class="tmap-map-wrap">
+      <div id="travel-map" class="tmap-map" aria-label="Interaktive Karte zum Bearbeiten von Orten und Straßenzügen"></div>
     </div>
 
-    <aside class="inspector-column" aria-label="Eigene Einträge &amp; Details">
-      <div class="inspector-card">
-        <div class="inspector-card-header">
-          <h2>Meine Einträge (<span id="own-feature-count">0</span>)</h2>
-          <span id="unsaved-badge" class="unsaved-badge" hidden>Ungespeichert</span>
-        </div>
-        <p class="inspector-hint">Es werden ausschließlich Einträge des aktuell aktiven Profils angezeigt und bearbeitet.</p>
-        <ul id="own-features-list" class="own-features-list"></ul>
-      </div>
+    <aside class="tmap-sidebar tmap-sidebar--admin">
+      <div class="tmap-panel" data-editor-panel>
+        <h2 data-editor-title>Eintrag bearbeiten</h2>
+        <p class="tmap-help" data-editor-empty>
+          Klicke auf einen Ort oder Straßenzug auf der Karte, zeichne einen neuen Eintrag oder importiere eine GPX-Datei.
+        </p>
 
-      <form id="feature-form" class="inspector-card feature-form" hidden>
-        <h2 id="feature-form-title">Eintrag bearbeiten</h2>
+        <form class="tmap-form" data-feature-form hidden>
+          <label class="tmap-field">
+            <span>Name / Titel *</span>
+            <input type="text" name="name" required maxlength="140" placeholder="z. B. Aartal-Radweg oder Café am Markt" />
+          </label>
 
-        <div class="field-group">
-          <label for="feature-name">Name / Titel</label>
-          <input id="feature-name" type="text" required placeholder="z. B. Wiesbadener Straße oder Aussichtspunkt" />
-        </div>
-
-        <div class="field-row">
-          <div class="field-group">
-            <label for="feature-category">Kategorie</label>
-            <select id="feature-category">
-              <option value="place">Ort</option>
-              <option value="street">Straßenzug / Track</option>
-              <option value="photo">Foto-Ort</option>
+          <label class="tmap-field">
+            <span>Kategorie</span>
+            <select name="category">
+              <option value="place">Ort (Marker)</option>
+              <option value="street">Straßenzug / Route</option>
             </select>
+          </label>
+
+          <div class="tmap-field-row">
+            <label class="tmap-field">
+              <span>Profil</span>
+              <select name="profileName" data-feature-profile-select></select>
+            </label>
+
+            <label class="tmap-field">
+              <span>Track-/Marker-Farbe</span>
+              <input type="color" name="profileColor" value="#0284c7" data-feature-profile-color />
+            </label>
           </div>
 
-          <div class="field-group">
-            <label for="feature-visited-at">Datum</label>
-            <input id="feature-visited-at" type="date" />
+          <label class="tmap-field">
+            <span>Datum</span>
+            <input type="date" name="visitedAt" />
+          </label>
+
+          <label class="tmap-field">
+            <span>Notizen</span>
+            <textarea name="notes" rows="3" maxlength="1000" placeholder="Kurze Notiz oder Besonderheit…"></textarea>
+          </label>
+
+          <div class="tmap-field">
+            <div class="tmap-field-header">
+              <span>Verknüpfte Fotos (aus jessemail)</span>
+              <button type="button" class="tmap-btn tmap-btn--small" data-open-photo-picker>+ Fotos wählen</button>
+            </div>
+            <div class="tmap-linked-photos" data-linked-photos-list></div>
           </div>
-        </div>
 
-        <div class="field-group">
-          <label for="feature-notes">Notizen</label>
-          <textarea id="feature-notes" rows="3" placeholder="Kurze Beschreibung oder Erinnerung..."></textarea>
-        </div>
-
-        <div class="field-group">
-          <div class="photos-header">
-            <label>Verknüpfte Fotos</label>
-            <button id="open-photo-picker-btn" type="button" class="btn btn-secondary btn-compact">+ Foto aus jessemail</button>
+          <div class="tmap-form-actions">
+            <button type="submit" class="tmap-btn tmap-btn--primary">Übernehmen</button>
+            <button type="button" class="tmap-btn tmap-btn--ghost" data-cancel-edit>Abbrechen</button>
           </div>
-          <div id="feature-photos-preview" class="feature-photos-preview"></div>
-        </div>
+        </form>
+      </div>
 
-        <div class="form-actions">
-          <button type="submit" class="btn btn-primary">Übernehmen</button>
-          <button id="delete-feature-btn" type="button" class="btn btn-danger">Löschen</button>
-          <button id="cancel-feature-btn" type="button" class="btn btn-ghost">Abbrechen</button>
+      <div class="tmap-panel">
+        <div class="tmap-panel-head">
+          <h2>Einträge (<span data-admin-count>0</span>)</h2>
+          <input type="search" class="tmap-search" placeholder="Filtern…" data-admin-filter />
         </div>
-      </form>
+        <ul class="tmap-feature-list" data-admin-list></ul>
+      </div>
     </aside>
-  </div>
-
-  <!-- GitHub GeoJSON Connection Modal -->
-  <div id="github-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="github-modal-title" hidden>
-    <div class="modal-card">
-      <div class="modal-header">
-        <h2 id="github-modal-title">GitHub Repository verbinden</h2>
-        <button type="button" class="modal-close-btn" data-close-modal="github-modal" aria-label="Schließen">&times;</button>
-      </div>
-      <form id="github-config-form" class="modal-body">
-        <div class="field-row">
-          <div class="field-group">
-            <label for="gh-owner">Owner</label>
-            <input id="gh-owner" type="text" value="dumpeldown" required />
-          </div>
-          <div class="field-group">
-            <label for="gh-repo">Repository</label>
-            <input id="gh-repo" type="text" value="jessemail" required />
-          </div>
-        </div>
-
-        <div class="field-row">
-          <div class="field-group">
-            <label for="gh-branch">Branch</label>
-            <input id="gh-branch" type="text" value="main" required />
-          </div>
-          <div class="field-group">
-            <label for="gh-path">GeoJSON-Pfad</label>
-            <input id="gh-path" type="text" value="src/data/visited.geojson" required />
-          </div>
-        </div>
-
-        <div class="field-group">
-          <label for="gh-token">Fine-Grained PAT (Contents: Read &amp; Write)</label>
-          <input id="gh-token" type="password" placeholder="github_pat_..." autocomplete="off" />
-        </div>
-
-        <label class="checkbox-row">
-          <input id="gh-persist-session" type="checkbox" checked />
-          <span>Session lokal speichern (90 Tage im Browser)</span>
-        </label>
-
-        <div class="modal-footer">
-          <button id="gh-clear-token-btn" type="button" class="btn btn-ghost">Token löschen</button>
-          <button type="submit" class="btn btn-primary">Verbinden &amp; laden</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- Photo Repository Connection Modal -->
-  <div id="media-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="media-modal-title" hidden>
-    <div class="modal-card">
-      <div class="modal-header">
-        <h2 id="media-modal-title">Foto-Repository verbinden</h2>
-        <button type="button" class="modal-close-btn" data-close-modal="media-modal" aria-label="Schließen">&times;</button>
-      </div>
-      <form id="media-config-form" class="modal-body">
-        <div class="field-row">
-          <div class="field-group">
-            <label for="media-owner">Owner</label>
-            <input id="media-owner" type="text" value="dumpeldown" required />
-          </div>
-          <div class="field-group">
-            <label for="media-repo">Repository</label>
-            <input id="media-repo" type="text" value="jessemail" required />
-          </div>
-        </div>
-
-        <div class="field-row">
-          <div class="field-group">
-            <label for="media-branch">Branch</label>
-            <input id="media-branch" type="text" value="main" required />
-          </div>
-          <div class="field-group">
-            <label for="media-folder">Bilderordner</label>
-            <input id="media-folder" type="text" value="src/assets/img/uploads" required />
-          </div>
-        </div>
-
-        <div class="field-group">
-          <label for="media-public-base">Öffentliche Basis-URL</label>
-          <input id="media-public-base" type="url" value="https://jessemail.de/assets/img/uploads" />
-        </div>
-
-        <div class="field-group">
-          <label for="media-token">Optionaler PAT für Foto-/Travel-Repo (Contents: Read-only)</label>
-          <input id="media-token" type="password" placeholder="github_pat_... (optional bei Public Repo)" autocomplete="off" />
-        </div>
-
-        <div class="modal-footer">
-          <button type="submit" class="btn btn-primary">Fotos laden</button>
-        </div>
-      </form>
-    </div>
-  </div>
-
-  <!-- Photo Picker Modal -->
-  <div id="photo-picker-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="photo-picker-title" hidden>
-    <div class="modal-card modal-card-wide">
-      <div class="modal-header">
-        <h2 id="photo-picker-title">Foto aus Repository auswählen</h2>
-        <button type="button" class="modal-close-btn" data-close-modal="photo-picker-modal" aria-label="Schließen">&times;</button>
-      </div>
-      <div class="modal-body">
-        <div class="picker-toolbar">
-          <input id="photo-search-input" type="search" placeholder="Nach Dateiname suchen (z. B. 78529, PXL, IMG)..." />
-          <button id="refresh-photos-btn" type="button" class="btn btn-secondary btn-compact">Neu laden</button>
-        </div>
-
-        <div id="photo-picker-grid" class="photo-picker-grid"></div>
-
-        <div id="photo-blog-link-box" class="photo-blog-link-box" hidden>
-          <label for="photo-blog-url-input">Verknüpfter Travelblog-Eintrag (automatisch per &lt;h1&gt; ermittelt oder anpassbar)</label>
-          <select id="photo-blog-matches-select" hidden></select>
-          <input id="photo-blog-url-input" type="url" placeholder="https://jessemail.de/travel/..." />
-          <input id="photo-blog-title-input" type="text" placeholder="Titel des Travelblog-Eintrags (optional)" />
-        </div>
-
-        <div class="modal-footer">
-          <button type="button" class="btn btn-ghost" data-close-modal="photo-picker-modal">Abbrechen</button>
-          <button id="confirm-photo-selection-btn" type="button" class="btn btn-primary" disabled>Auswahl übernehmen</button>
-        </div>
-      </div>
-    </div>
   </div>
 </section>
 
+<!-- Netflix-Style Profil-Picker / Profil-Anlage -->
+<div class="tmap-modal-backdrop" data-profile-modal hidden>
+  <div class="tmap-modal tmap-modal--picker" role="dialog" aria-modal="true" aria-labelledby="tmap-profile-modal-title">
+    <div class="tmap-modal-head">
+      <div>
+        <p class="tmap-eyebrow">Wer bearbeitet gerade?</p>
+        <h2 id="tmap-profile-modal-title">Profil auswählen</h2>
+      </div>
+      <button type="button" class="tmap-modal-close" data-close-profile-modal aria-label="Schließen">×</button>
+    </div>
+
+    <p class="tmap-help">
+      Wähle dein Profil aus, um deine eigenen Routen und Orte zu bearbeiten. Beim Speichern in der GeoJSON wird dein Profil mitgespeichert.
+    </p>
+
+    <div class="tmap-profile-grid" data-profile-picker-grid></div>
+
+    <div class="tmap-profile-create">
+      <h3>Neues Profil anlegen</h3>
+      <form class="tmap-form tmap-form--inline" data-create-profile-form>
+        <label class="tmap-field">
+          <span>Profilname *</span>
+          <input type="text" name="newProfileName" required maxlength="60" placeholder="z. B. Jurek, Jesse, Mama…" />
+        </label>
+        <div class="tmap-field">
+          <span>Track-Farbe</span>
+          <div class="tmap-color-row">
+            <div class="tmap-color-swatches" data-color-swatches></div>
+            <input type="color" name="newProfileColor" value="#f97316" aria-label="Eigene Farbe wählen" data-new-profile-color />
+          </div>
+        </div>
+        <div class="tmap-form-actions">
+          <button type="submit" class="tmap-btn tmap-btn--primary">Profil erstellen &amp; wählen</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: GitHub Verbindung (GeoJSON + Foto-Repo) -->
+<div class="tmap-modal-backdrop" data-gh-modal hidden>
+  <div class="tmap-modal" role="dialog" aria-modal="true" aria-labelledby="tmap-gh-modal-title">
+    <div class="tmap-modal-head">
+      <h2 id="tmap-gh-modal-title">GitHub-Verbindung</h2>
+      <button type="button" class="tmap-modal-close" data-close-gh-modal aria-label="Schließen">×</button>
+    </div>
+
+    <form class="tmap-form" data-gh-form>
+      <p class="tmap-help">
+        Benötigt ein Fine-Grained Personal Access Token mit <strong>Contents: Read and write</strong> für das Ziel-Repository.
+      </p>
+
+      <div class="tmap-field-row">
+        <label class="tmap-field">
+          <span>Owner</span>
+          <input type="text" name="owner" required placeholder="z. B. dumpeldown" />
+        </label>
+        <label class="tmap-field">
+          <span>Repository</span>
+          <input type="text" name="repo" required placeholder="z. B. jessemail" />
+        </label>
+      </div>
+
+      <div class="tmap-field-row">
+        <label class="tmap-field">
+          <span>Branch</span>
+          <input type="text" name="branch" required placeholder="main" />
+        </label>
+        <label class="tmap-field">
+          <span>GeoJSON-Pfad</span>
+          <input type="text" name="path" required placeholder="src/assets/data/visited.geojson" />
+        </label>
+      </div>
+
+      <label class="tmap-field">
+        <span>GitHub Personal Access Token (PAT)</span>
+        <input type="password" name="token" autocomplete="off" placeholder="github_pat_… (leer lassen, falls bereits gespeichert)" />
+      </label>
+
+      <hr class="tmap-divider" />
+      <h3 class="tmap-subheading">Foto-Repository (optional, für Bildverknüpfung)</h3>
+      <p class="tmap-help">
+        Lädt Bilder aus dem Medien-Repo (z. B. <code>dumpeldown/jessemail</code>) und verknüpft passende Travel-Blog-Einträge.
+      </p>
+
+      <div class="tmap-field-row">
+        <label class="tmap-field">
+          <span>Foto-Owner</span>
+          <input type="text" name="mediaOwner" placeholder="dumpeldown" />
+        </label>
+        <label class="tmap-field">
+          <span>Foto-Repo</span>
+          <input type="text" name="mediaRepo" placeholder="jessemail" />
+        </label>
+      </div>
+
+      <div class="tmap-field-row">
+        <label class="tmap-field">
+          <span>Foto-Branch</span>
+          <input type="text" name="mediaBranch" placeholder="main" />
+        </label>
+        <label class="tmap-field">
+          <span>Foto-Ordnerpfad</span>
+          <input type="text" name="mediaFolder" placeholder="src/assets/img/uploads" />
+        </label>
+      </div>
+
+      <div class="tmap-field-row">
+        <label class="tmap-field">
+          <span>Öffentliche Bild-Basis-URL</span>
+          <input type="url" name="mediaPublicBaseUrl" placeholder="https://jessemail.de/assets/img/uploads" />
+        </label>
+        <label class="tmap-field">
+          <span>Foto-Repo PAT (optional)</span>
+          <input type="password" name="mediaToken" autocomplete="off" placeholder="github_pat_… (nur nötig bei Rate-Limit/privat)" />
+        </label>
+      </div>
+
+      <label class="tmap-toggle">
+        <input type="checkbox" name="persist" />
+        <span>Verbindung &amp; Token im Browser speichern (90 Tage)</span>
+      </label>
+
+      <div class="tmap-form-actions">
+        <button type="submit" class="tmap-btn tmap-btn--primary">Verbinden &amp; laden</button>
+        <button type="button" class="tmap-btn tmap-btn--danger" data-gh-clear>Token löschen</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Modal: Upload-Bestätigung -->
+<div class="tmap-modal-backdrop" data-upload-confirm-modal hidden>
+  <div class="tmap-modal" role="dialog" aria-modal="true" aria-labelledby="tmap-upload-confirm-title">
+    <div class="tmap-modal-head">
+      <h2 id="tmap-upload-confirm-title">Hochladen bestätigen</h2>
+      <button type="button" class="tmap-modal-close" data-close-upload-confirm aria-label="Schließen">×</button>
+    </div>
+
+    <p class="tmap-help">
+      Bitte prüfe die Zusammenfassung der Daten, die nach GitHub hochgeladen werden:
+    </p>
+
+    <div class="tmap-upload-summary" data-upload-confirm-summary></div>
+
+    <div class="tmap-form-actions">
+      <button type="button" class="tmap-btn tmap-btn--primary" data-confirm-upload-btn>Jetzt hochladen</button>
+      <button type="button" class="tmap-btn tmap-btn--ghost" data-cancel-upload-btn>Abbrechen</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: Foto-Picker aus Medien-Repo -->
+<div class="tmap-modal-backdrop" data-photo-picker-modal hidden>
+  <div class="tmap-modal tmap-modal--wide" role="dialog" aria-modal="true" aria-labelledby="tmap-photo-picker-title">
+    <div class="tmap-modal-head">
+      <h2 id="tmap-photo-picker-title">Fotos aus Repository auswählen</h2>
+      <button type="button" class="tmap-modal-close" data-close-photo-picker aria-label="Schließen">×</button>
+    </div>
+
+    <div class="tmap-picker-toolbar">
+      <input type="search" class="tmap-search" placeholder="Dateiname suchen (z. B. 78529, PXL, WhatsApp)…" data-photo-search />
+      <button type="button" class="tmap-btn tmap-btn--small" data-refresh-photos>Neu laden</button>
+    </div>
+
+    <div class="tmap-help" data-photo-picker-status>Wähle ein oder mehrere Fotos aus.</div>
+
+    <div class="tmap-photo-grid" data-photo-grid></div>
+
+    <div class="tmap-form-actions">
+      <button type="button" class="tmap-btn tmap-btn--primary" data-apply-selected-photos>Auswahl übernehmen</button>
+      <button type="button" class="tmap-btn tmap-btn--ghost" data-cancel-photo-picker>Abbrechen</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script src="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.js" crossorigin=""></script>
 <script type="module" src="/assets/js/travel-map.js"></script>
