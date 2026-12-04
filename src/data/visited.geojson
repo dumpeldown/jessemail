@@ -9614,6 +9614,249 @@
         "notes": "",
         "photo": ""
       }
+    },
+    {
+      "type": "Feature",
+      "id": "feat-1796363994576-t2d4c",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            101.621623,
+            3.113999
+          ],
+          [
+            101.620469,
+            3.112632
+          ],
+          [
+            101.62199,
+            3.111498
+          ]
+        ]
+      },
+      "properties": {
+        "title": "ONO Specialty Matcha",
+        "name": "ONO Specialty Matcha",
+        "category": "street",
+        "profile": "Jurek",
+        "profileId": "jurek",
+        "profileName": "Jurek",
+        "color": "#f97316",
+        "profileColor": "#f97316",
+        "date": "2026-12-04",
+        "visitedAt": "2026-12-04",
+        "notes": "Walking to busstop",
+        "photo": ""
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "feat-1796364102767-c2wkc",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          101.724021,
+          3.127327
+        ]
+      },
+      "properties": {
+        "title": "Ramen Spot",
+        "name": "Ramen Spot",
+        "category": "place",
+        "profile": "Jurek",
+        "profileId": "jurek",
+        "profileName": "Jurek",
+        "color": "#f97316",
+        "profileColor": "#f97316",
+        "date": "2026-12-04",
+        "visitedAt": "2026-12-04",
+        "notes": "",
+        "photo": ""
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "feat-1796364137454-xzp06",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          101.717552,
+          3.142445
+        ]
+      },
+      "properties": {
+        "title": "TRX Mall",
+        "name": "TRX Mall",
+        "category": "place",
+        "profile": "Jurek",
+        "profileId": "jurek",
+        "profileName": "Jurek",
+        "color": "#f97316",
+        "profileColor": "#f97316",
+        "date": "2026-12-04",
+        "visitedAt": "2026-12-04",
+        "notes": "",
+        "photo": "/assets/img/optimized/77488-1200w.jpeg",
+        "photos": [
+          {
+            "path": "src/assets/img/uploads/77488.jpg",
+            "url": "/assets/img/optimized/77488-1200w.jpeg",
+            "rawUrl": "https://raw.githubusercontent.com/dumpeldown/jessemail/main/src/assets/img/uploads/77488.jpg",
+            "name": "77488.jpg",
+            "blogUrl": "/travel/2026-10-19-malaysia-melting-pot-of-cultures/#17-11-2026-mall-tour:~:text=17.11.2026%20%2D%20Mall%20Tour",
+            "blogTitle": "Malaysia - Melting Pot of Cultures — 17.11.2026 - Mall Tour"
+          }
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "feat-1796364209780-tncfd",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          101.722927,
+          3.134634
+        ]
+      },
+      "properties": {
+        "title": "MyTOWN",
+        "name": "MyTOWN",
+        "category": "place",
+        "profile": "Jurek",
+        "profileId": "jurek",
+        "profileName": "Jurek",
+        "color": "#f97316",
+        "profileColor": "#f97316",
+        "date": "2026-12-04",
+        "visitedAt": "2026-12-04",
+        "notes": "Mall",
+        "photo": ""
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "feat-1796364313333-hxa07",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            101.681358,
+            3.237772
+          ],
+          [
+            101.681514,
+            3.237772
+          ],
+          [
+            101.681589,
+            3.237279
+          ],
+          [
+            101.681401,
+            3.236073
+          ],
+          [
+            101.681718,
+            3.235949
+          ],
+          [
+            101.682544,
+            3.235805
+          ],
+          [
+            101.683005,
+            3.236426
+          ],
+          [
+            101.683445,
+            3.236946
+          ],
+          [
+            101.683874,
+            3.23744
+          ],
+          [
+            101.684244,
+            3.238051
+          ],
+          [
+            101.68492,
+            3.238378
+          ],
+          [
+            101.683885,
+            3.237359
+          ],
+          [
+            101.683488,
+            3.236866
+          ],
+          [
+            101.683182,
+            3.236325
+          ],
+          [
+            101.683552,
+            3.235606
+          ],
+          [
+            101.684448,
+            3.235488
+          ],
+          [
+            101.68448,
+            3.235606
+          ],
+          [
+            101.684711,
+            3.23558
+          ],
+          [
+            101.684732,
+            3.235719
+          ],
+          [
+            101.684523,
+            3.235499
+          ],
+          [
+            101.683418,
+            3.235638
+          ],
+          [
+            101.682635,
+            3.235778
+          ],
+          [
+            101.683429,
+            3.236979
+          ],
+          [
+            101.681857,
+            3.238099
+          ],
+          [
+            101.681482,
+            3.238131
+          ]
+        ]
+      },
+      "properties": {
+        "title": "Batu Caves",
+        "name": "Batu Caves",
+        "category": "street",
+        "profile": "Jurek",
+        "profileId": "jurek",
+        "profileName": "Jurek",
+        "color": "#f97316",
+        "profileColor": "#f97316",
+        "date": "2026-12-04",
+        "visitedAt": "2026-12-04",
+        "notes": "",
+        "photo": ""
+      }
     }
   ]
 }
