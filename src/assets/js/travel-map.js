@@ -59,6 +59,7 @@ function slugifyId(value) {
 function isValidHexColor(value) {
   return /^#[0-9a-fA-F]{6}$/.test(String(value || '').trim());
 }
+import { GitHubMediaClient, GitHubSyncClient, normalizeCollection, parseGpxToFeatures, slugifyProfileId } from "./github-sync.js";
 
 function normalizeHexColor(value, fallback = '#0284c7') {
   const trimmed = String(value || '').trim();
@@ -801,6 +802,55 @@ function initAdminMap(root) {
     } else {
       ghBadgeEl.textContent = 'GitHub: Token fehlt';
     }
+  resolveFeatureProfileName(feat) {
+    const props = feat?.properties || {};
+    const rawName =
+      (typeof props.profileName === "string" && props.profileName.trim()) ||
+      (typeof props.profile === "string" && props.profile.trim()) ||
+      "";
+    const rawId = typeof props.profileId === "string" && props.profileId.trim()
+      ? slugifyProfileId(props.profileId.trim())
+      : "";
+
+    if (rawName && this.collection.profiles[rawName]) {
+      return rawName;
+    }
+
+    if (rawId) {
+      const matchedEntry = Object.entries(this.collection.profiles).find(
+        ([name, cfg]) => slugifyProfileId(cfg?.id || name) === rawId
+      );
+      if (matchedEntry) {
+        return matchedEntry[0];
+      }
+    }
+
+    if (rawName) {
+      return rawName;
+    }
+    if (props.profileId && String(props.profileId).trim()) {
+      return String(props.profileId).trim();
+    }
+    return "Anonym";
+  }
+
+  getProfileNames() {
+    const names = Object.keys(this.collection.profiles);
+    const hasAnonymousFeatures = this.collection.features.some(
+      (f) => this.resolveFeatureProfileName(f) === "Anonym"
+    );
+
+    if (!names.includes("Jurek") && names.length === 0) {
+      this.collection.profiles.Jurek = { id: "jurek", color: "#f97316" };
+      names.unshift("Jurek");
+    }
+
+    if (hasAnonymousFeatures && !names.includes("Anonym")) {
+      this.collection.profiles.Anonym = { id: "anonym", color: "#64748b" };
+      names.push("Anonym");
+    }
+
+    return names;
   }
 
   function syncProfilesFromCollection() {
@@ -816,6 +866,18 @@ function initAdminMap(root) {
       activeProfile = { ...profilesMap.get(activeProfile.id) };
     } else {
       activeProfile = { ...ANONYMOUS_PROFILE };
+    if (this.activeProfileSelect) {
+      const currentActive = this.activeProfileSelect.value || this.activeProfile || profileNames[0] || "Jurek";
+      this.activeProfileSelect.textContent = "";
+      profileNames.forEach((name) => {
+        const opt = createElement("option", null, name);
+        opt.value = name;
+        this.activeProfileSelect.appendChild(opt);
+      });
+      this.activeProfile = profileNames.includes(currentActive)
+        ? currentActive
+        : (profileNames.includes("Jurek") ? "Jurek" : (profileNames[0] || "Jurek"));
+      this.activeProfileSelect.value = this.activeProfile;
     }
 
     if (activeProfileLabelEl) {
@@ -881,6 +943,23 @@ function initAdminMap(root) {
   function renderProfilePickerGrid() {
     if (!profilePickerGridEl) return;
     profilePickerGridEl.innerHTML = '';
+    return this.collection.features.filter((feat) => {
+      const profile = this.resolveFeatureProfileName(feat);
+      return profile === this.selectedFilterProfile;
+    });
+  }
+
+  getFeatureColor(feat) {
+    const props = feat?.properties || {};
+    const profile = this.resolveFeatureProfileName(feat);
+    if (typeof props.profileColor === "string" && props.profileColor.trim()) {
+      return props.profileColor.trim();
+    }
+    if (typeof props.color === "string" && props.color.trim()) {
+      return props.color.trim();
+    }
+    return this.getProfileColor(profile);
+  }
 
     const profiles = [...profilesMap.values()].sort((a, b) => {
       if (a.id === ANONYMOUS_PROFILE.id) return 1;
@@ -969,6 +1048,50 @@ function initAdminMap(root) {
     if (newProfileColorInput) newProfileColorInput.value = '#f97316';
     selectProfile(newProfile.id);
   });
+    visible.forEach((feat) => {
+      const color = this.getFeatureColor(feat);
+      const props = feat.properties || {};
+      const photos = this.getFeaturePhotos(feat);
+
+      if (feat.geometry.type === "Point") {
+        const [lon, lat] = feat.geometry.coordinates;
+        if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
+        const marker = photos.length > 0
+          ? window.L.marker([lat, lon], {
+              icon: this.createPhotoMarkerIcon(photos, props.title || props.name || "Ort", color)
+            })
+          : window.L.circleMarker([lat, lon], {
+              radius: 8,
+              fillColor: color,
+              color: "#0f172a",
+              weight: 2,
+              opacity: 1,
+              fillOpacity: 0.9
+            });
+        marker.bindPopup(() => this.buildPopupNode(feat, color));
+        if (this.isEditMode) {
+          marker.on("click", () => this.selectFeature(feat.id));
+        }
+        marker.addTo(this.featureLayerGroup);
+        bounds.push([lat, lon]);
+      } else if (feat.geometry.type === "LineString") {
+        const latLngs = feat.geometry.coordinates
+          .map(([lon, lat]) => [lat, lon])
+          .filter(([lat, lon]) => Number.isFinite(lat) && Number.isFinite(lon));
+        if (latLngs.length < 2) return;
+        const line = window.L.polyline(latLngs, {
+          color,
+          weight: 5,
+          opacity: 0.85
+        });
+        line.bindPopup(() => this.buildPopupNode(feat, color));
+        if (this.isEditMode) {
+          line.on("click", () => this.selectFeature(feat.id));
+        }
+        line.addTo(this.featureLayerGroup);
+        latLngs.forEach((pt) => bounds.push(pt));
+      }
+    });
 
   /* ==========================================================================
      UPLOAD-BESTÄTIGUNGSMASKER (MODAL)
@@ -1029,6 +1152,36 @@ function initAdminMap(root) {
       const parts = [...byProfile.entries()].map(([name, count]) => `${name}: ${count}`);
       profLine.textContent = `Nach Profil: ${parts.join(' · ')}`;
       wrap.appendChild(profLine);
+  buildPopupNode(feat, color) {
+    const props = feat.properties || {};
+    const photos = this.getFeaturePhotos(feat);
+    const locationName = props.title || props.name || "Eintrag";
+    const profileName = this.resolveFeatureProfileName(feat);
+
+    const wrap = createElement("div", "tmap-popup");
+    let badgeText = props.category === "street" ? "Straßenzug" : "Ort";
+    if (photos.length > 1) {
+      badgeText = `${photos.length} Fotos`;
+    } else if (photos.length === 1) {
+      badgeText = "Foto";
+    }
+    wrap.appendChild(createElement("span", "tmap-popup__badge", badgeText));
+    wrap.appendChild(createElement("br"));
+
+    const title = createElement("strong", null, locationName);
+    const meta = createElement(
+      "div",
+      null,
+      `Profil: ${profileName} · Typ: ${props.category === "street" ? "Straßenzug" : "Ort"}`
+    );
+    meta.style.color = color;
+    wrap.appendChild(title);
+    wrap.appendChild(createElement("br"));
+    wrap.appendChild(meta);
+
+    const displayDate = props.date || props.visitedAt || "";
+    if (displayDate) {
+      wrap.appendChild(createElement("div", null, `Datum: ${displayDate}`));
     }
 
     return wrap;
@@ -1179,6 +1332,33 @@ function initAdminMap(root) {
     if (!feature || !featureFormEl) return;
     selectedFeatureId = feature.properties.id;
     if (deleteBtn) deleteBtn.disabled = false;
+  selectFeature(featureId) {
+    if (!this.isEditMode) return;
+    this.cancelDrawMode();
+    this.selectedFeatureId = featureId;
+    const feat = this.collection.features.find((f) => f.id === featureId);
+    if (this.deleteSelectedBtn) this.deleteSelectedBtn.disabled = !feat;
+    if (!feat) return;
+
+    const props = feat.properties || {};
+    const resolvedProfile = this.resolveFeatureProfileName(feat);
+    if (this.collection.profiles[resolvedProfile]) {
+      this.activeProfile = resolvedProfile;
+      if (this.activeProfileSelect) {
+        this.activeProfileSelect.value = resolvedProfile;
+      }
+    }
+
+    this.titleInput.value = props.title || props.name || "";
+    this.categorySelect.value = props.category || (feat.geometry.type === "LineString" ? "street" : "place");
+    this.dateInput.value = props.date || props.visitedAt || new Date().toISOString().slice(0, 10);
+    this.notesInput.value = props.notes || "";
+
+    this.draftPhotos = Array.isArray(props.photos) ? props.photos.map((p) => ({ ...p })) : [];
+    this.renderDraftPhotosList();
+    this.photoInput.value = this.draftPhotos.length > 0 ? "" : (props.photo || "");
+    this.openDrawer("Eintrag bearbeiten");
+  }
 
     const props = ensureFeatureProperties(feature, activeProfile, profilesMap).properties;
     draftPhotos = Array.isArray(props.photos) ? props.photos.map((p) => ({ ...p })) : [];
@@ -1194,6 +1374,24 @@ function initAdminMap(root) {
     featureProfileColorInput.value = normalizeHexColor(props.profileColor, activeProfile.color);
     featureFormEl.elements.visitedAt.value = props.visitedAt || '';
     featureFormEl.elements.notes.value = props.notes || '';
+    this.drawMode = mode;
+    this.drawModeButtons.forEach((btn) => {
+      btn.classList.toggle("is-active", btn.getAttribute("data-draw-mode") === mode);
+    });
+    if (this.categorySelect) {
+      this.categorySelect.value = mode === "street" ? "street" : "place";
+    }
+    if (this.drawBannerEl) this.drawBannerEl.hidden = false;
+    if (mode === "place") {
+      if (this.drawHintEl) this.drawHintEl.textContent = "Klicke auf die Karte, um den Ort (Point) zu setzen.";
+      if (this.finishStreetBtn) this.finishStreetBtn.hidden = true;
+    } else {
+      if (this.drawHintEl) {
+        this.drawHintEl.textContent = "Punkte auf der Karte klicken · Doppelklick oder „Abschließen“.";
+      }
+      if (this.finishStreetBtn) this.finishStreetBtn.hidden = false;
+    }
+  }
 
     renderLinkedPhotos();
     render();
@@ -1307,6 +1505,19 @@ function initAdminMap(root) {
     };
     collection.features.push(feature);
     openEditorForFeature(feature);
+  getProfileColor(profile) {
+    if (this.collection.profiles[profile]?.color) {
+      return this.collection.profiles[profile].color;
+    }
+    const slug = slugifyProfileId(profile);
+    const matched = Object.entries(this.collection.profiles).find(
+      ([name, cfg]) => slugifyProfileId(cfg?.id || name) === slug
+    );
+    return matched?.[1]?.color || "#2563eb";
+  }
+
+  getProfileId(profile) {
+    return this.collection.profiles[profile]?.id || slugifyProfileId(profile) || "anonym";
   }
 
   map.on('click', (e) => {
@@ -1329,6 +1540,16 @@ function initAdminMap(root) {
       }
     }
   });
+    const id = slugifyProfileId(name) || `profile-${Date.now()}`;
+    this.collection.profiles[name] = { id, color };
+    this.activeProfile = name;
+    if (this.newProfileNameInput) this.newProfileNameInput.value = "";
+    this.syncProfileControls();
+    if (this.activeProfileSelect) this.activeProfileSelect.value = name;
+    if (this.profileModal) this.profileModal.hidden = true;
+    this.renderMap();
+    this.showToast(`Profil „${name}“ hinzugefügt.`);
+  }
 
   map.on('dblclick', (e) => {
     if (mode === 'polyline' && tempPolylinePoints.length >= 2) {
@@ -1347,6 +1568,20 @@ function initAdminMap(root) {
       const props = f.properties || {};
       if (ownOnly && resolveFeatureProfileId(props) !== activeProfile.id) {
         return false;
+    const profile = this.activeProfile || "Jurek";
+    const profileId = this.getProfileId(profile);
+    const color = this.getProfileColor(profile);
+    const category = this.categorySelect.value === "street" ? "street" : "place";
+    const date = this.dateInput.value || new Date().toISOString().slice(0, 10);
+    const notes = this.notesInput.value.trim();
+    const manualPhoto = this.photoInput.value.trim();
+    const linkedPhotos = this.draftPhotos.map((p) => ({ ...p }));
+    const primaryPhoto = manualPhoto || linkedPhotos[0]?.url || "";
+
+    if (this.draftPoints.length > 0) {
+      if (category === "street" && this.draftPoints.length < 2) {
+        this.showToast("Ein Straßenzug benötigt mindestens 2 Punkte auf der Karte.");
+        return;
       }
       if (query) {
         const hay = `${props.name || ''} ${props.notes || ''} ${props.profileName || ''}`.toLowerCase();
@@ -1418,6 +1653,66 @@ function initAdminMap(root) {
         layer.bindPopup(() => buildPopupNode(feature, profilesMap), { maxWidth: 300 });
         layer.addTo(layerGroup);
         featureLayerMap.set(props.id, layer);
+      const isStreet = this.draftPoints.length >= 2;
+      const geometry = isStreet
+        ? { type: "LineString", coordinates: [...this.draftPoints] }
+        : { type: "Point", coordinates: this.draftPoints[0] };
+      const effectiveCategory = isStreet ? "street" : "place";
+      this.categorySelect.value = effectiveCategory;
+
+      const props = {
+        title,
+        name: title,
+        category: effectiveCategory,
+        profile,
+        profileId,
+        profileName: profile,
+        color,
+        profileColor: color,
+        date,
+        visitedAt: date,
+        notes,
+        photo: primaryPhoto
+      };
+      if (linkedPhotos.length > 0) {
+        props.photos = linkedPhotos;
+      }
+
+      const newFeat = {
+        type: "Feature",
+        id: `feat-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        geometry,
+        properties: props
+      };
+      this.collection.features.push(newFeat);
+      this.cancelDrawMode();
+      this.selectedFeatureId = null;
+      if (this.entryDrawer) this.entryDrawer.hidden = true;
+      this.showToast("Eintrag übernommen (noch nicht gepusht).");
+    } else if (this.selectedFeatureId) {
+      const existing = this.collection.features.find((f) => f.id === this.selectedFeatureId);
+      if (!existing) return;
+      const effectiveCategory = existing.geometry?.type === "LineString" ? "street" : "place";
+      this.categorySelect.value = effectiveCategory;
+      const updatedProps = {
+        ...existing.properties,
+        title,
+        name: title,
+        category: effectiveCategory,
+        profile,
+        profileId,
+        profileName: profile,
+        color,
+        profileColor: color,
+        date,
+        visitedAt: date,
+        notes,
+        photo: primaryPhoto
+      };
+      if (linkedPhotos.length > 0) {
+        updatedProps.photos = linkedPhotos;
+      } else {
+        delete updatedProps.photos;
       }
 
       if (adminListEl) {
@@ -1463,6 +1758,20 @@ function initAdminMap(root) {
         adminListEl.appendChild(li);
       }
     });
+    this.syncProfileControls();
+    this.renderMap();
+  }
+
+  deleteSelectedFeature() {
+    if (!this.selectedFeatureId) return;
+    this.collection.features = this.collection.features.filter((f) => f.id !== this.selectedFeatureId);
+    this.selectedFeatureId = null;
+    if (this.deleteSelectedBtn) this.deleteSelectedBtn.disabled = true;
+    this.clearFeatureForm();
+    if (this.entryDrawer) this.entryDrawer.hidden = true;
+    this.syncProfileControls();
+    this.renderMap();
+    this.showToast("Eintrag gelöscht (noch nicht gepusht).");
   }
 
   ownOnlyToggle?.addEventListener('change', render);
@@ -1494,6 +1803,10 @@ function initAdminMap(root) {
     if (added > 0) {
       render();
       setStatus(`${added} GPX-Einträge für Profil „${activeProfile.name}“ importiert.`);
+    if (addedCount > 0) {
+      this.syncProfileControls();
+      this.renderMap();
+      this.showToast(`${addedCount} GPX-Einträge importiert (Profil: ${profile}).`);
     }
   });
 

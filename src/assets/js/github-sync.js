@@ -48,6 +48,163 @@ export function slugifyProfileId(name, fallback = "profil") {
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
   return cleaned || fallback;
+export function slugifyProfileId(value = '') {
+  return String(value || '')
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+function normalizePhotoItem(photo) {
+  if (!photo || typeof photo !== 'object') return null;
+  const url = String(photo.url || photo.rawUrl || '').trim();
+  if (!url) return null;
+  return {
+    path: String(photo.path || ''),
+    url,
+    rawUrl: String(photo.rawUrl || ''),
+    name: String(photo.name || 'Foto'),
+    blogUrl: String(photo.blogUrl || ''),
+    blogTitle: String(photo.blogTitle || '')
+  };
+}
+
+function extractProfilesMap(rawProfiles) {
+  const byName = new Map();
+  const byId = new Map();
+
+  const register = (id, name, color) => {
+    const cleanName = String(name || '').trim();
+    const cleanId = slugifyProfileId(id || cleanName);
+    if (!cleanName && !cleanId) return;
+    const displayName = cleanName || cleanId;
+    const resolvedId = cleanId || slugifyProfileId(displayName);
+    const existing = byName.get(displayName) || (resolvedId ? byId.get(resolvedId) : null);
+    const cleanColor = typeof color === 'string' && color.trim()
+      ? color.trim()
+      : (existing?.color || '#2563eb');
+    const entry = {
+      id: existing?.id || resolvedId,
+      name: displayName,
+      color: cleanColor
+    };
+    byName.set(displayName, entry);
+    if (entry.id) {
+      byId.set(entry.id, entry);
+    }
+  };
+
+  if (Array.isArray(rawProfiles)) {
+    for (const item of rawProfiles) {
+      if (!item || typeof item !== 'object') continue;
+      register(item.id, item.name || item.profile || item.label, item.color || item.profileColor);
+    }
+  } else if (rawProfiles && typeof rawProfiles === 'object') {
+    for (const [key, cfg] of Object.entries(rawProfiles)) {
+      if (cfg && typeof cfg === 'object') {
+        register(cfg.id || key, cfg.name || key, cfg.color || cfg.profileColor);
+      } else {
+        register(key, key, typeof cfg === 'string' ? cfg : '#2563eb');
+      }
+    }
+  }
+
+  return { byName, byId };
+}
+
+/**
+ * Normalizes a GeoJSON FeatureCollection into the profile-aware schema used by travel-map.
+ * Supports both object-keyed and array-based `profiles` as well as `profile` / `profileName` / `profileId`.
+ */
+export function normalizeCollection(raw) {
+  const source = raw && typeof raw === 'object' ? raw : {};
+  const { byName, byId } = extractProfilesMap(source.profiles);
+
+  const rawFeatures = Array.isArray(source.features) ? source.features : [];
+  const features = [];
+
+  for (const feat of rawFeatures) {
+    if (!feat || feat.type !== 'Feature' || !feat.geometry || !feat.geometry.type) {
+      continue;
+    }
+    const props = feat.properties && typeof feat.properties === 'object' ? feat.properties : {};
+
+    const rawProfileId = typeof props.profileId === 'string' && props.profileId.trim()
+      ? props.profileId.trim()
+      : '';
+    const normalizedProfileId = slugifyProfileId(rawProfileId);
+    const rawProfileName = typeof props.profileName === 'string' && props.profileName.trim()
+      ? props.profileName.trim()
+      : (typeof props.profile === 'string' && props.profile.trim() ? props.profile.trim() : '');
+
+    const matchedProfile =
+      (normalizedProfileId && byId.get(normalizedProfileId)) ||
+      (rawProfileName && byName.get(rawProfileName)) ||
+      (rawProfileName && byId.get(slugifyProfileId(rawProfileName))) ||
+      null;
+
+    const profile = matchedProfile?.name || rawProfileName || (rawProfileId ? rawProfileId : 'Anonym');
+    const profileId = matchedProfile?.id || normalizedProfileId || slugifyProfileId(profile) || 'anonym';
+
+    const rawColor = typeof props.profileColor === 'string' && props.profileColor.trim()
+      ? props.profileColor.trim()
+      : (typeof props.color === 'string' && props.color.trim() ? props.color.trim() : '');
+
+    const color = rawColor || matchedProfile?.color || (profile === 'Anonym' ? '#64748b' : '#2563eb');
+
+    if (!byName.has(profile)) {
+      byName.set(profile, { id: profileId, name: profile, color });
+      if (profileId) {
+        byId.set(profileId, byName.get(profile));
+      }
+    } else if (rawColor && !matchedProfile?.color) {
+      byName.get(profile).color = rawColor;
+    }
+
+    const category = props.category === 'street' || feat.geometry.type === 'LineString' ? 'street' : 'place';
+
+    const photos = Array.isArray(props.photos)
+      ? props.photos.map(normalizePhotoItem).filter(Boolean)
+      : [];
+    const singlePhoto = String(props.photo || '').trim() || photos[0]?.url || '';
+
+    const normalizedProps = {
+      ...props,
+      title: String(props.title || props.name || 'Eintrag'),
+      category,
+      profile,
+      profileId,
+      profileName: profile,
+      color,
+      profileColor: color,
+      date: String(props.date || props.visitedAt || ''),
+      notes: String(props.notes || ''),
+      photo: singlePhoto
+    };
+    if (photos.length > 0) {
+      normalizedProps.photos = photos;
+    }
+
+    features.push({
+      type: 'Feature',
+      id: feat.id || props.id || createFeatureId(),
+      geometry: feat.geometry,
+      properties: normalizedProps
+    });
+  }
+
+  const profiles = {};
+  for (const [name, entry] of byName.entries()) {
+    profiles[name] = { id: entry.id, color: entry.color };
+  }
+
+  return {
+    type: 'FeatureCollection',
+    profiles,
+    features
+  };
 }
 
 export function isAnonymousProfile(profileIdOrName) {
@@ -82,6 +239,131 @@ export class GitHubSyncError extends Error {
     this.name = "GitHubSyncError";
     this.status = status;
     this.code = code;
+/**
+ * Parses GPX 1.0/1.1 XML into RFC 7946 GeoJSON Features (Point & LineString).
+ */
+export function parseGpxToFeatures(
+  gpxXmlText,
+  { tolerance = 0.00005, fallbackName = 'GPX Import', profile = 'Jurek', color = '#f97316' } = {}
+) {
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(gpxXmlText, 'application/xml');
+  if (doc.querySelector('parsererror')) {
+    throw new GitHubSyncError('Ungültige GPX-Datei: XML-Parsing fehlgeschlagen.', 422, 'INVALID_GPX_XML');
+  }
+
+  const today = new Date().toISOString().slice(0, 10);
+  const metadataDate = extractIsoDate(doc.querySelector('metadata'), today);
+  const profileId = slugifyProfileId(profile) || 'anonym';
+  const features = [];
+
+  // 1. Tracks (<trk> -> <trkseg> -> <trkpt>)
+  doc.querySelectorAll('trk').forEach((trk, trkIdx) => {
+    const trkName = trk.querySelector(':scope > name')?.textContent?.trim() || `${fallbackName} #${trkIdx + 1}`;
+    const trkDesc = trk.querySelector(':scope > desc')?.textContent?.trim() || '';
+    const segments = trk.querySelectorAll('trkseg');
+
+    segments.forEach((seg, segIdx) => {
+      const rawCoords = [];
+      seg.querySelectorAll('trkpt').forEach((pt) => {
+        const coord = parseCoordinateNode(pt);
+        if (coord) rawCoords.push(coord);
+      });
+
+      const simplified = simplifyLineString(rawCoords, tolerance);
+      if (simplified.length >= 2) {
+        const firstTime = extractIsoDate(seg.querySelector('trkpt'), metadataDate);
+        features.push({
+          type: 'Feature',
+          id: createFeatureId(),
+          geometry: {
+            type: 'LineString',
+            coordinates: simplified
+          },
+          properties: {
+            title: segments.length > 1 ? `${trkName} (Teil ${segIdx + 1})` : trkName,
+            category: 'street',
+            profile,
+            profileId,
+            profileName: profile,
+            color,
+            profileColor: color,
+            date: firstTime,
+            notes: trkDesc || `GPX-Track (${rawCoords.length} -> ${simplified.length} Punkte)`,
+            photo: ''
+          }
+        });
+      }
+    });
+  });
+
+  // 2. Routes (<rte> -> <rtept>)
+  doc.querySelectorAll('rte').forEach((rte, rteIdx) => {
+    const rteName = rte.querySelector(':scope > name')?.textContent?.trim() || `${fallbackName} Route #${rteIdx + 1}`;
+    const rteDesc = rte.querySelector(':scope > desc')?.textContent?.trim() || '';
+    const rawCoords = [];
+    rte.querySelectorAll('rtept').forEach((pt) => {
+      const coord = parseCoordinateNode(pt);
+      if (coord) rawCoords.push(coord);
+    });
+
+    const simplified = simplifyLineString(rawCoords, tolerance);
+    if (simplified.length >= 2) {
+      features.push({
+        type: 'Feature',
+        id: createFeatureId(),
+        geometry: {
+          type: 'LineString',
+          coordinates: simplified
+        },
+        properties: {
+          title: rteName,
+          category: 'street',
+          profile,
+          profileId,
+          profileName: profile,
+          color,
+          profileColor: color,
+          date: metadataDate,
+          notes: rteDesc,
+          photo: ''
+        }
+      });
+    }
+  });
+
+  // 3. Waypoints (<wpt>)
+  doc.querySelectorAll('wpt').forEach((wpt, wptIdx) => {
+    const coord = parseCoordinateNode(wpt);
+    if (!coord) return;
+    const wptName = wpt.querySelector(':scope > name')?.textContent?.trim() || `Wegpunkt #${wptIdx + 1}`;
+    const wptDesc = wpt.querySelector(':scope > desc')?.textContent?.trim() || '';
+    const wptDate = extractIsoDate(wpt, metadataDate);
+
+    features.push({
+      type: 'Feature',
+      id: createFeatureId(),
+      geometry: {
+        type: 'Point',
+        coordinates: coord
+      },
+      properties: {
+        title: wptName,
+        category: 'place',
+        profile,
+        profileId,
+        profileName: profile,
+        color,
+        profileColor: color,
+        date: wptDate,
+        notes: wptDesc,
+        photo: ''
+      }
+    });
+  });
+
+  if (features.length === 0) {
+    throw new GitHubSyncError('Keine gültigen Tracks, Routen oder Wegpunkte in der GPX-Datei gefunden.', 422, 'EMPTY_GPX');
   }
 }
 
