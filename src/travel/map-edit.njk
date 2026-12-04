@@ -15,9 +15,11 @@ pageStyles:
       <a href="/travel/map/" class="tmap-pill tmap-pill--ghost">← Karte</a>
       <h1 class="tmap-topbar__title">Editor</h1>
       <div class="tmap-inline-control">
-        <label for="tmap-active-profile" class="tmap-sr-only">Aktives Profil</label>
-        <select id="tmap-active-profile" class="tmap-pill-select" data-active-profile title="Aktives Profil"></select>
-        <button type="button" class="tmap-pill" data-open-profile-modal title="Neues Profil anlegen">+ Profil</button>
+        <button type="button" class="tmap-pill" data-open-profile-picker title="Profil wechseln">
+          <span class="tmap-pill-dot" data-active-profile-color></span>
+          <span data-active-profile-name>Profil wählen</span>
+          <span aria-hidden="true">⌄</span>
+        </button>
       </div>
     </div>
 
@@ -159,30 +161,27 @@ pageStyles:
     </div>
   </div>
 
-  <!-- New Profile Modal -->
-  <div class="tmap-modal-backdrop" data-profile-modal hidden role="dialog" aria-modal="true" aria-labelledby="tmap-profile-title">
-    <div class="tmap-modal">
-      <div class="tmap-modal__header">
-        <h2 id="tmap-profile-title" class="tmap-modal__title">Neues Profil anlegen</h2>
-        <button type="button" class="tmap-pill tmap-pill--ghost" data-close-profile-modal aria-label="Schließen">✕</button>
-      </div>
-      <div class="tmap-modal__body">
-        <div class="tmap-inline-grid">
-          <div class="tmap-field tmap-field--grow">
-            <label for="tmap-new-profile-name" class="tmap-label">Profilname</label>
-            <input id="tmap-new-profile-name" type="text" class="tmap-input" placeholder="z. B. Familie" data-new-profile-name />
-          </div>
-          <div class="tmap-field">
-            <label for="tmap-new-profile-color" class="tmap-label">Farbe</label>
+  <div id="profile-picker-overlay" class="tmap-profile-picker-backdrop" data-profile-picker hidden role="dialog" aria-modal="true" aria-labelledby="tmap-profile-picker-title">
+    <section class="tmap-profile-picker">
+      <header class="tmap-profile-picker__header">
+        <p class="tmap-profile-picker__eyebrow">REISEKARTE</p>
+        <h2 id="tmap-profile-picker-title">Wer reist gerade?</h2>
+        <p>Wähle ein Profil, um nur dessen Orte und Tracks zu bearbeiten.</p>
+      </header>
+      <div class="tmap-profile-grid" data-profile-picker-grid></div>
+      <form class="tmap-profile-create" data-profile-create-form>
+        <div class="tmap-profile-create__fields">
+          <label class="tmap-sr-only" for="tmap-new-profile-name">Name des neuen Profils</label>
+          <input id="tmap-new-profile-name" type="text" class="tmap-input" placeholder="Neues Profil anlegen" data-new-profile-name />
+          <label class="tmap-profile-create__color-label">
+            <span>Track-Farbe</span>
             <input id="tmap-new-profile-color" type="color" class="tmap-color" value="#2563eb" data-new-profile-color />
-          </div>
+          </label>
+          <button type="submit" class="tmap-pill tmap-pill--primary" data-add-profile>+ Profil erstellen</button>
         </div>
-      </div>
-      <div class="tmap-modal__footer">
-        <button type="button" class="tmap-pill tmap-pill--ghost" data-close-profile-modal>Abbrechen</button>
-        <button type="button" class="tmap-pill tmap-pill--primary" data-add-profile>Profil hinzufügen</button>
-      </div>
-    </div>
+      </form>
+      <button type="button" class="tmap-profile-picker__continue" data-profile-picker-continue></button>
+    </section>
   </div>
 
   <!-- Photo Picker & Travelblog h1 Link Modal -->

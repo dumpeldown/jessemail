@@ -81,8 +81,9 @@ class TravelMapApp {
     this.profileFilterPillsEl = this.root.querySelector("[data-profile-filter-pills]");
 
     // Editor toolbar & overlays
-    this.activeProfileSelect = this.root.querySelector("[data-active-profile]");
-    this.openProfileModalBtn = this.root.querySelector("[data-open-profile-modal]");
+    this.openProfilePickerBtn = this.root.querySelector("[data-open-profile-picker]");
+    this.activeProfileNameEl = this.root.querySelector("[data-active-profile-name]");
+    this.activeProfileColorEl = this.root.querySelector("[data-active-profile-color]");
     this.drawModeButtons = [...this.root.querySelectorAll("[data-draw-mode]")];
     this.gpxFilesInput = this.root.querySelector("[data-gpx-files]");
     this.openGhModalBtn = this.root.querySelector("[data-open-gh-modal]");
@@ -126,12 +127,13 @@ class TravelMapApp {
     this.clearTokenBtn = this.root.querySelector("[data-gh-clear]");
     this.ghStatusEl = this.root.querySelector("[data-gh-status]");
 
-    // New profile modal
-    this.profileModal = this.root.querySelector("[data-profile-modal]");
-    this.closeProfileModalBtns = [...this.root.querySelectorAll("[data-close-profile-modal]")];
+    // Profile picker
+    this.profilePicker = this.root.querySelector("[data-profile-picker]");
+    this.profilePickerGrid = this.root.querySelector("[data-profile-picker-grid]");
+    this.profileCreateForm = this.root.querySelector("[data-profile-create-form]");
+    this.profilePickerContinueBtn = this.root.querySelector("[data-profile-picker-continue]");
     this.newProfileNameInput = this.root.querySelector("[data-new-profile-name]");
     this.newProfileColorInput = this.root.querySelector("[data-new-profile-color]");
-    this.addProfileBtn = this.root.querySelector("[data-add-profile]");
 
     // Photo picker modal
     this.pickerModal = this.root.querySelector("[data-photo-picker-modal]");
@@ -257,24 +259,16 @@ class TravelMapApp {
     });
 
     // Editor toolbar
-    this.activeProfileSelect?.addEventListener("change", () => {
-      this.activeProfile = this.activeProfileSelect.value;
-    });
-
-    this.openProfileModalBtn?.addEventListener("click", () => {
-      if (!this.profileModal) return;
-      this.profileModal.hidden = false;
+    this.openProfilePickerBtn?.addEventListener("click", () => {
+      this.renderProfilePicker();
+      if (this.profilePicker) this.profilePicker.hidden = false;
       this.newProfileNameInput?.focus();
     });
-    this.closeProfileModalBtns.forEach((btn) => {
-      btn.addEventListener("click", () => {
-        if (this.profileModal) this.profileModal.hidden = true;
-      });
+    this.profileCreateForm?.addEventListener("submit", (e) => {
+      e.preventDefault();
+      this.addProfile();
     });
-    this.profileModal?.addEventListener("click", (e) => {
-      if (e.target === this.profileModal) this.profileModal.hidden = true;
-    });
-    this.addProfileBtn?.addEventListener("click", () => this.addProfile());
+    this.profilePickerContinueBtn?.addEventListener("click", () => this.closeProfilePicker());
 
     // GitHub modal
     this.openGhModalBtn?.addEventListener("click", () => {
@@ -358,8 +352,8 @@ class TravelMapApp {
         this.closePhotoPicker();
       } else if (this.ghModal && !this.ghModal.hidden) {
         this.ghModal.hidden = true;
-      } else if (this.profileModal && !this.profileModal.hidden) {
-        this.profileModal.hidden = true;
+      } else if (this.profilePicker && !this.profilePicker.hidden) {
+        this.closeProfilePicker();
       } else if (this.entryDrawer && !this.entryDrawer.hidden) {
         this.closeDrawer();
       }
@@ -380,6 +374,9 @@ class TravelMapApp {
     }
     this.syncProfileControls();
     this.renderMap();
+    if (this.isEditMode && this.profilePicker) {
+      this.profilePicker.hidden = false;
+    }
   }
 
   resolveFeatureProfileName(feat) {
@@ -435,25 +432,101 @@ class TravelMapApp {
 
   syncProfileControls() {
     const profileNames = this.getProfileNames();
-
-    if (this.activeProfileSelect) {
-      const currentActive = this.activeProfileSelect.value || this.activeProfile || profileNames[0] || "Jurek";
-      this.activeProfileSelect.textContent = "";
-      profileNames.forEach((name) => {
-        const opt = createElement("option", null, name);
-        opt.value = name;
-        this.activeProfileSelect.appendChild(opt);
-      });
-      this.activeProfile = profileNames.includes(currentActive)
-        ? currentActive
-        : (profileNames.includes("Jurek") ? "Jurek" : (profileNames[0] || "Jurek"));
-      this.activeProfileSelect.value = this.activeProfile;
-    }
+    this.activeProfile = profileNames.includes(this.activeProfile)
+      ? this.activeProfile
+      : (profileNames.includes("Jurek") ? "Jurek" : (profileNames[0] || "Jurek"));
 
     if (this.selectedFilterProfile !== "__ALL__" && !profileNames.includes(this.selectedFilterProfile)) {
       this.selectedFilterProfile = "__ALL__";
     }
+    this.updateActiveProfileButton();
+    this.renderProfilePicker();
     this.renderProfileFilterPills();
+  }
+
+  updateActiveProfileButton() {
+    if (this.activeProfileNameEl) this.activeProfileNameEl.textContent = this.activeProfile;
+    if (this.activeProfileColorEl) {
+      this.activeProfileColorEl.style.backgroundColor = this.getProfileColor(this.activeProfile);
+    }
+    if (this.profilePickerContinueBtn) {
+      this.profilePickerContinueBtn.textContent = `Weiter als ${this.activeProfile} →`;
+    }
+  }
+
+  renderProfilePicker() {
+    if (!this.profilePickerGrid) return;
+    this.profilePickerGrid.textContent = "";
+
+    this.getProfileNames().forEach((name) => {
+      const color = this.getProfileColor(name);
+      const card = createElement("article", "tmap-profile-card");
+      const selectBtn = createElement("button", "tmap-profile-card__select");
+      selectBtn.type = "button";
+      selectBtn.setAttribute("aria-label", `${name} auswählen`);
+      selectBtn.setAttribute("aria-pressed", String(name === this.activeProfile));
+      selectBtn.addEventListener("click", () => this.setActiveProfile(name));
+
+      const avatar = createElement("span", "tmap-profile-card__avatar");
+      avatar.style.backgroundColor = color;
+      avatar.textContent = name
+        .split(/\s+/)
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((part) => part.charAt(0).toUpperCase())
+        .join("");
+      const profileName = createElement("span", "tmap-profile-card__name", name);
+      const selectedLabel = createElement(
+        "span",
+        "tmap-profile-card__selected",
+        name === this.activeProfile ? "Aktiv" : "Profil auswählen"
+      );
+      selectBtn.append(avatar, profileName, selectedLabel);
+      if (name === this.activeProfile) card.classList.add("is-active");
+
+      const colorLabel = createElement("label", "tmap-profile-card__color");
+      colorLabel.appendChild(createElement("span", null, "Track-Farbe"));
+      const colorInput = document.createElement("input");
+      colorInput.type = "color";
+      colorInput.value = color;
+      colorInput.setAttribute("aria-label", `Track-Farbe für ${name}`);
+      colorInput.addEventListener("input", () => this.updateProfileColor(name, colorInput.value));
+      colorLabel.appendChild(colorInput);
+
+      card.append(selectBtn, colorLabel);
+      this.profilePickerGrid.appendChild(card);
+    });
+    this.updateActiveProfileButton();
+  }
+
+  setActiveProfile(name) {
+    if (!this.getProfileNames().includes(name)) return;
+    this.activeProfile = name;
+    this.selectedFeatureId = null;
+    this.cancelDrawMode();
+    this.clearFeatureForm();
+    if (this.entryDrawer) this.entryDrawer.hidden = true;
+    if (this.deleteSelectedBtn) this.deleteSelectedBtn.disabled = true;
+    this.updateActiveProfileButton();
+    this.renderProfilePicker();
+    this.renderMap();
+    this.closeProfilePicker();
+  }
+
+  closeProfilePicker() {
+    if (this.profilePicker) this.profilePicker.hidden = true;
+  }
+
+  updateProfileColor(name, color) {
+    const profile = this.collection.profiles[name];
+    if (!profile) return;
+    profile.color = color;
+    this.collection.features.forEach((feat) => {
+      if (!this.isFeatureOwnedByProfile(feat, name)) return;
+      feat.properties = { ...feat.properties, color, profileColor: color };
+    });
+    this.updateActiveProfileButton();
+    this.renderMap();
   }
 
   renderProfileFilterPills() {
@@ -518,13 +591,24 @@ class TravelMapApp {
   }
 
   getFilteredFeatures() {
-    if (this.isEditMode || this.selectedFilterProfile === "__ALL__") {
+    if (this.isEditMode) {
+      return this.collection.features.filter((feat) => this.isFeatureOwnedByActiveProfile(feat));
+    }
+    if (this.selectedFilterProfile === "__ALL__") {
       return this.collection.features;
     }
     return this.collection.features.filter((feat) => {
       const profile = this.resolveFeatureProfileName(feat);
       return profile === this.selectedFilterProfile;
     });
+  }
+
+  isFeatureOwnedByProfile(feat, profileName) {
+    return this.resolveFeatureProfileName(feat) === profileName;
+  }
+
+  isFeatureOwnedByActiveProfile(feat) {
+    return this.isFeatureOwnedByProfile(feat, this.activeProfile);
   }
 
   getFeatureColor(feat) {
@@ -800,20 +884,13 @@ class TravelMapApp {
 
   selectFeature(featureId) {
     if (!this.isEditMode) return;
+    const feat = this.collection.features.find((f) => f.id === featureId);
+    if (!feat || !this.isFeatureOwnedByActiveProfile(feat)) return;
     this.cancelDrawMode();
     this.selectedFeatureId = featureId;
-    const feat = this.collection.features.find((f) => f.id === featureId);
     if (this.deleteSelectedBtn) this.deleteSelectedBtn.disabled = !feat;
-    if (!feat) return;
 
     const props = feat.properties || {};
-    const resolvedProfile = this.resolveFeatureProfileName(feat);
-    if (this.collection.profiles[resolvedProfile]) {
-      this.activeProfile = resolvedProfile;
-      if (this.activeProfileSelect) {
-        this.activeProfileSelect.value = resolvedProfile;
-      }
-    }
 
     this.titleInput.value = props.title || props.name || "";
     this.categorySelect.value = props.category || (feat.geometry.type === "LineString" ? "street" : "place");
@@ -955,14 +1032,18 @@ class TravelMapApp {
       this.showToast("Bitte einen Profilnamen eingeben.");
       return;
     }
+    if (this.collection.profiles[name]) {
+      this.showToast("Ein Profil mit diesem Namen existiert bereits.");
+      this.newProfileNameInput?.focus();
+      return;
+    }
     const id = slugifyProfileId(name) || `profile-${Date.now()}`;
     this.collection.profiles[name] = { id, color };
     this.activeProfile = name;
     if (this.newProfileNameInput) this.newProfileNameInput.value = "";
     this.syncProfileControls();
-    if (this.activeProfileSelect) this.activeProfileSelect.value = name;
-    if (this.profileModal) this.profileModal.hidden = true;
     this.renderMap();
+    this.closeProfilePicker();
     this.showToast(`Profil „${name}“ hinzugefügt.`);
   }
 
