@@ -739,6 +739,7 @@ export class GitHubMediaClient {
     this.token = token.trim();
     this.baseUrl = 'https://api.github.com';
     this._travelPostsCache = null;
+    this._travelPostsPromise = null;
   }
 
   _headers() {
@@ -811,7 +812,23 @@ export class GitHubMediaClient {
     if (this._travelPostsCache && !forceRefresh) {
       return this._travelPostsCache;
     }
+    if (this._travelPostsPromise && !forceRefresh) {
+      return this._travelPostsPromise;
+    }
 
+    if (forceRefresh) this._travelPostsCache = null;
+    const request = this.fetchTravelPosts();
+    this._travelPostsPromise = request;
+    try {
+      const posts = await request;
+      if (this._travelPostsPromise === request) this._travelPostsCache = posts;
+      return posts;
+    } finally {
+      if (this._travelPostsPromise === request) this._travelPostsPromise = null;
+    }
+  }
+
+  async fetchTravelPosts() {
     const encodedFolder = this.travelFolder.split('/').map(encodeURIComponent).join('/');
     const listUrl = `${this.baseUrl}/repos/${encodeURIComponent(this.owner)}/${encodeURIComponent(this.repo)}/contents/${encodedFolder}?ref=${encodeURIComponent(this.branch)}`;
     const res = await fetch(listUrl, { headers: this._headers(), cache: 'no-store' });
@@ -821,36 +838,34 @@ export class GitHubMediaClient {
 
     const entries = await res.json();
     if (!Array.isArray(entries)) {
-      this._travelPostsCache = [];
-      return [];
+      throw new GitHubSyncError('Der Travel-Pfad ist kein Verzeichnis.', 422, 'TRAVEL_NOT_A_DIRECTORY');
     }
 
     const mdFiles = entries.filter((item) => item.type === 'file' && /\.md$/i.test(item.name) && item.name.toLowerCase() !== 'index.md');
     const posts = [];
 
     for (const file of mdFiles) {
-      try {
-        const fileRes = await fetch(file.url, { headers: this._headers(), cache: 'no-store' });
-        if (!fileRes.ok) continue;
-        const fileData = await fileRes.json();
-        if (!fileData.content) continue;
-        const rawMarkdown = decodeBase64ToUtf8(fileData.content);
-        const slug = file.name.replace(/\.md$/i, '');
-        const postTitle = extractFrontmatterTitle(rawMarkdown) || slug;
-        const postUrl = `${this.blogBaseUrl}/${encodeURIComponent(slug)}/`;
-        posts.push({
-          fileName: file.name,
-          slug,
-          postTitle,
-          postUrl,
-          body: stripFrontmatter(rawMarkdown)
-        });
-      } catch {
-        // Einzelne unlesbare Datei überspringen
+      const fileRes = await fetch(file.url, { headers: this._headers(), cache: 'no-store' });
+      if (!fileRes.ok) {
+        throw new GitHubSyncError(`Travel-Beitrag „${file.name}“ konnte nicht geladen werden (HTTP ${fileRes.status}).`, fileRes.status, 'TRAVEL_POST_FETCH_ERROR');
       }
+      const fileData = await fileRes.json();
+      if (typeof fileData.content !== 'string') {
+        throw new GitHubSyncError(`Travel-Beitrag „${file.name}“ enthält keinen lesbaren Inhalt.`, 422, 'TRAVEL_POST_CONTENT_ERROR');
+      }
+      const rawMarkdown = decodeBase64ToUtf8(fileData.content);
+      const slug = file.name.replace(/\.md$/i, '');
+      const postTitle = extractFrontmatterTitle(rawMarkdown) || slug;
+      const postUrl = `${this.blogBaseUrl}/${encodeURIComponent(slug)}/`;
+      posts.push({
+        fileName: file.name,
+        slug,
+        postTitle,
+        postUrl,
+        body: stripFrontmatter(rawMarkdown)
+      });
     }
 
-    this._travelPostsCache = posts;
     return posts;
   }
 

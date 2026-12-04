@@ -82,6 +82,10 @@ class TravelMapApp {
     this.availableImages = [];
     this.selectedPickerImages = [];
     this.blogLookupCache = new Map();
+    this.pickerBlogMatches = null;
+    this.pickerLoadVersion = 0;
+    this.pickerBlogIndexLoading = false;
+    this.pickerBlogResolveVersion = 0;
     this.lbPhotos = [];
     this.lbIndex = 0;
     this._toastTimer = null;
@@ -689,6 +693,7 @@ class TravelMapApp {
     const count = photos.length;
     const firstPhoto = photos[0];
     const isMulti = count > 1;
+    const size = 32 + Math.min(8, Math.floor(Math.log2(count)) * 2);
 
     const wrapper = createElement("div", `tmap-photo-pin${isMulti ? " is-multi" : ""}`);
     wrapper.style.borderColor = color;
@@ -709,17 +714,35 @@ class TravelMapApp {
 
     if (isMulti) {
       const badge = createElement("span", "tmap-photo-pin__badge", `${count}×`);
-      badge.title = `${count} Fotos an dieser Location`;
+      badge.title = `${count} Fotos`;
       wrapper.appendChild(badge);
     }
 
     return window.L.divIcon({
       html: wrapper,
       className: "tmap-photo-marker-wrapper",
-      iconSize: [44, 44],
-      iconAnchor: [22, 22],
-      popupAnchor: [0, -24]
+      iconSize: [size, size],
+      iconAnchor: [size / 2, size / 2],
+      popupAnchor: [0, -size / 2]
     });
+  }
+
+  getTrackMidpoint(points) {
+    const projected = points.map((point) => this.map.project(point, 0));
+    const distances = projected.slice(1).map((point, index) => point.distanceTo(projected[index]));
+    const total = distances.reduce((sum, distance) => sum + distance, 0);
+    if (total === 0) return points[0];
+    let remaining = total / 2;
+    for (let i = 0; i < distances.length; i += 1) {
+      if (remaining <= distances[i] && distances[i] > 0) {
+        const ratio = remaining / distances[i];
+        const start = projected[i];
+        const point = start.add(projected[i + 1].subtract(start).multiplyBy(ratio));
+        return this.map.unproject(point, 0);
+      }
+      remaining -= distances[i];
+    }
+    return points[points.length - 1];
   }
 
   renderMap(fitBounds = true) {
@@ -772,6 +795,16 @@ class TravelMapApp {
           line.on("click", () => this.selectFeature(feat.id));
         }
         line.addTo(this.featureLayerGroup);
+        if (photos.length > 0) {
+          const marker = window.L.marker(this.getTrackMidpoint(latLngs), {
+            icon: this.createPhotoMarkerIcon(photos, props.title || props.name || "Track", color)
+          });
+          marker.bindPopup(() => this.buildPopupNode(feat, color));
+          if (this.isEditMode) {
+            marker.on("click", () => this.selectFeature(feat.id));
+          }
+          marker.addTo(this.featureLayerGroup);
+        }
         latLngs.forEach((pt) => bounds.push(pt));
       }
     });
@@ -1422,6 +1455,7 @@ class TravelMapApp {
       this.mediaRepoKey = repoKey;
       this.availableImages = [];
       this.blogLookupCache.clear();
+      this.pickerBlogMatches = null;
       this.mediaClient = new GitHubMediaClient({
         owner,
         repo,
@@ -1439,46 +1473,73 @@ class TravelMapApp {
   async loadMediaImages(forceRefresh = false) {
     if (!this.pickerStatusEl || !this.pickerGridEl) return;
     const client = this.createMediaClient();
-    if (!forceRefresh && this.availableImages.length > 0) {
+    const version = ++this.pickerLoadVersion;
+    if (!forceRefresh && this.availableImages.length > 0 && this.pickerBlogMatches) {
+      this.pickerStatusEl.textContent = `${this.availableImages.length} Foto(s) gefunden.`;
       this.renderPickerGrid(this.pickerSearchInput?.value || "");
       return;
     }
 
     this.pickerStatusEl.textContent = "Lade Fotos aus dem Repository...";
     this.pickerGridEl.textContent = "";
+    this.pickerBlogMatches = null;
+    this.pickerBlogIndexLoading = true;
     try {
       if (forceRefresh) {
         this.blogLookupCache.clear();
       }
-      this.availableImages = await client.listImages();
-      this.pickerStatusEl.textContent = `${this.availableImages.length} Foto(s) gefunden.`;
+      const images = forceRefresh || this.availableImages.length === 0
+        ? await client.listImages()
+        : this.availableImages;
+      if (version !== this.pickerLoadVersion) return;
+      this.availableImages = images;
+      this.pickerStatusEl.textContent = `${images.length} Foto(s) gefunden. Blogsuche wird geladen...`;
+      this.renderPickerGrid(this.pickerSearchInput?.value || "");
+      await client.getTravelPosts(forceRefresh);
+      if (version !== this.pickerLoadVersion) return;
+      const matches = await Promise.all(images.map((image) => this.getCachedBlogMatches(image, client)));
+      if (version !== this.pickerLoadVersion) return;
+      this.pickerBlogMatches = new Map(images.map((image, index) => [image.name, matches[index]]));
+      this.pickerBlogIndexLoading = false;
+      this.pickerStatusEl.textContent = `${images.length} Foto(s) gefunden.`;
       this.renderPickerGrid(this.pickerSearchInput?.value || "");
     } catch (err) {
-      this.pickerStatusEl.textContent = `Fehler beim Laden der Fotos: ${err.message}`;
+      if (version !== this.pickerLoadVersion) return;
+      this.pickerBlogIndexLoading = false;
+      this.pickerStatusEl.textContent = `Fotos oder Blogsuche konnten nicht vollständig geladen werden: ${err.message}`;
+      this.renderPickerGrid(this.pickerSearchInput?.value || "");
     }
   }
 
-  async getCachedBlogMatches(image) {
-    const client = this.createMediaClient();
+  async getCachedBlogMatches(image, client = this.createMediaClient()) {
     const cacheKey = `${client.owner}/${client.repo}@${client.branch}:${image.name}`;
-    if (this.blogLookupCache.has(cacheKey)) {
-      return this.blogLookupCache.get(cacheKey);
+    let promise = this.blogLookupCache.get(cacheKey);
+    if (!promise) {
+      promise = client.findTravelBlogLinksForImage(image.name);
+      this.blogLookupCache.set(cacheKey, promise);
     }
-    const promise = client.findTravelBlogLinksForImage(image.name).catch(() => []);
-    this.blogLookupCache.set(cacheKey, promise);
-    return promise;
+    try {
+      return await promise;
+    } catch (error) {
+      if (this.blogLookupCache.get(cacheKey) === promise) this.blogLookupCache.delete(cacheKey);
+      throw error;
+    }
   }
 
   async resolveBlogMatchesForImage(image) {
     if (!this.pickerBlogSelect || !this.pickerBlogCustomInput) return;
+    const version = ++this.pickerBlogResolveVersion;
+    if (this.pickerApplyBtn) this.pickerApplyBtn.disabled = true;
     this.pickerBlogSelect.textContent = "";
 
     const fallbackOpt = createElement("option", null, `Standard: ${DEFAULT_BLOG_URL}`);
     fallbackOpt.value = DEFAULT_BLOG_URL;
     this.pickerBlogSelect.appendChild(fallbackOpt);
+    this.pickerBlogCustomInput.value = DEFAULT_BLOG_URL;
 
     try {
       const matches = await this.getCachedBlogMatches(image);
+      if (version !== this.pickerBlogResolveVersion) return;
       matches.forEach((m) => {
         const opt = createElement("option", null, `${m.label} (${m.url})`);
         opt.value = m.url;
@@ -1493,8 +1554,14 @@ class TravelMapApp {
         this.pickerBlogSelect.value = DEFAULT_BLOG_URL;
         this.pickerBlogCustomInput.value = DEFAULT_BLOG_URL;
       }
-    } catch {
-      this.pickerBlogCustomInput.value = DEFAULT_BLOG_URL;
+    } catch (error) {
+      if (version === this.pickerBlogResolveVersion && this.pickerStatusEl) {
+        this.pickerStatusEl.textContent = `Blog-Zuordnung konnte nicht geladen werden: ${error.message}`;
+      }
+    } finally {
+      if (version === this.pickerBlogResolveVersion && this.pickerApplyBtn) {
+        this.pickerApplyBtn.disabled = false;
+      }
     }
   }
 
@@ -1502,11 +1569,19 @@ class TravelMapApp {
     if (!this.pickerGridEl) return;
     this.pickerGridEl.textContent = "";
     const q = filterText.trim().toLowerCase();
-    const filtered = this.availableImages.filter((img) => !q || img.name.toLowerCase().includes(q));
+    const filtered = this.availableImages.filter((img) => {
+      if (!q || img.name.toLowerCase().includes(q)) return true;
+      const matches = this.pickerBlogMatches?.get(img.name) || [];
+      return matches.some((match) => [match.h1Text, match.postTitle].some(
+        (text) => typeof text === "string" && text.toLowerCase().includes(q)
+      ));
+    });
 
     if (filtered.length === 0) {
       this.pickerGridEl.appendChild(
-        createElement("p", "tmap-card__hint", "Keine passenden Fotos gefunden.")
+        createElement("p", "tmap-card__hint", this.pickerBlogIndexLoading && q
+          ? "Blogsuche wird geladen..."
+          : "Keine passenden Fotos gefunden.")
       );
       return;
     }
@@ -1546,17 +1621,15 @@ class TravelMapApp {
 
       card.appendChild(createElement("div", "tmap-picker-card__name", img.name));
 
-      const subLabel = createElement("div", "tmap-picker-card__sub", "Blog-Link prüfen...");
+      const matches = this.pickerBlogMatches?.get(img.name);
+      const subLabel = createElement(
+        "div",
+        "tmap-picker-card__sub",
+        matches?.length ? (matches[0].h1Text || matches[0].postTitle) :
+          (this.pickerBlogIndexLoading ? "Blog-Link wird geladen..." : DEFAULT_BLOG_URL)
+      );
+      if (matches?.length) subLabel.classList.add("has-match");
       card.appendChild(subLabel);
-
-      this.getCachedBlogMatches(img).then((matches) => {
-        if (matches.length > 0) {
-          subLabel.textContent = matches[0].h1Text || matches[0].postTitle;
-          subLabel.classList.add("has-match");
-        } else {
-          subLabel.textContent = DEFAULT_BLOG_URL;
-        }
-      });
 
       card.addEventListener("click", async () => {
         const existingIdx = this.selectedPickerImages.findIndex((s) => s.name === img.name);
@@ -1570,6 +1643,16 @@ class TravelMapApp {
           await this.resolveBlogMatchesForImage(
             this.selectedPickerImages[this.selectedPickerImages.length - 1]
           );
+        } else {
+          this.pickerBlogResolveVersion += 1;
+          if (this.pickerApplyBtn) this.pickerApplyBtn.disabled = false;
+          if (this.pickerBlogCustomInput) this.pickerBlogCustomInput.value = DEFAULT_BLOG_URL;
+          if (this.pickerBlogSelect) {
+            this.pickerBlogSelect.textContent = "";
+            const opt = createElement("option", null, `Standard: ${DEFAULT_BLOG_URL}`);
+            opt.value = DEFAULT_BLOG_URL;
+            this.pickerBlogSelect.appendChild(opt);
+          }
         }
       });
 
@@ -1579,6 +1662,8 @@ class TravelMapApp {
 
   async openPhotoPicker() {
     if (!this.pickerModal) return;
+    this.pickerBlogResolveVersion += 1;
+    if (this.pickerApplyBtn) this.pickerApplyBtn.disabled = false;
     this.selectedPickerImages = [];
     if (this.pickerSearchInput) this.pickerSearchInput.value = "";
     if (this.pickerBlogCustomInput) this.pickerBlogCustomInput.value = DEFAULT_BLOG_URL;
@@ -1596,6 +1681,8 @@ class TravelMapApp {
     if (!this.pickerModal) return;
     this.pickerModal.hidden = true;
     this.selectedPickerImages = [];
+    this.pickerBlogResolveVersion += 1;
+    if (this.pickerApplyBtn) this.pickerApplyBtn.disabled = false;
   }
 
   applyPhotoPickerSelection() {
