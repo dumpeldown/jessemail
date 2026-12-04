@@ -12,4 +12,4 @@ Hier findest du Reiseberichte sowie die interaktive [Reisekarte & Track-Editor](
 
 ## Where we have been lately
 
-<ul>{% for post in collections.travel %}{% if post.url != page.url %}<li><a href="{{ post.url }}">{{ post.data.title }}</a> - {{ post.date | dateDisplay }}</li>{% endif %}{% endfor %}</ul>
+<ul>{% for post in collections.travel %}{% if post.url != page.url and post.url != "/travel/map/" and post.url != "/travel/map/edit/" %}<li><a href="{{ post.url }}">{{ post.data.title }}</a> - {{ post.date | dateDisplay }}</li>{% endif %}{% endfor %}</ul>

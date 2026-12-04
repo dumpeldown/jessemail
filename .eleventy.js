@@ -168,6 +168,27 @@ module.exports = function(eleventyConfig) {
     mdLib.set({
       html: true
     });
+
+    mdLib.core.ruler.push("travel_heading_ids", (state) => {
+      const inputPath = (state.env.page?.inputPath || "").replace(/\\/g, "/");
+      if (!/(?:^|\/)src\/travel\/[^/]+\.md$/i.test(inputPath)) return;
+      const headingIds = new Set();
+      state.tokens.forEach((token, index) => {
+        if (token.type !== "heading_open" || token.tag !== "h1") return;
+        const text = state.tokens[index + 1]?.content || "";
+        const slug = text.trim().toLowerCase().normalize("NFKD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-+|-+$/g, "");
+        if (slug) {
+          let id = slug;
+          let suffix = 2;
+          while (headingIds.has(id)) id = `${slug}-${suffix++}`;
+          headingIds.add(id);
+          token.attrSet("id", id);
+        }
+      });
+    });
   });
 
   eleventyConfig.addTransform("optimizeMarkdownImages", async function(content, outputPath) {

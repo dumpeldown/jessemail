@@ -20,6 +20,15 @@ function sanitizeSafeUrl(rawUrl) {
   return "";
 }
 
+function getSupportedBlogUrl(rawUrl) {
+  const url = sanitizeSafeUrl(rawUrl) || DEFAULT_BLOG_URL;
+  const hashIndex = url.indexOf("#");
+  const directiveIndex = hashIndex < 0 ? -1 : url.indexOf(":~:", hashIndex);
+  return directiveIndex >= 0 && !("fragmentDirective" in document)
+    ? url.slice(0, directiveIndex)
+    : url;
+}
+
 function attachImageFallback(img, rawUrl, onLoadDone, onErrorDone) {
   const safeFallback = sanitizeSafeUrl(rawUrl);
   img.addEventListener("load", () => {
@@ -418,7 +427,10 @@ class TravelMapApp {
     if (this.uploadOriginalCollection) {
       this.uploadBaselineCollection = JSON.parse(JSON.stringify(this.collection));
       this.uploadBaselineFeatures = this.uploadBaselineCollection.features;
+    } else if (this.isEditMode) {
+      this.showToast("Die Daten konnten nicht geladen werden. Bitte die Seite neu laden.");
     }
+    this.updateUploadAvailability();
     this.renderMap();
     if (this.isEditMode && this.profilePicker) {
       this.profilePicker.hidden = false;
@@ -488,6 +500,7 @@ class TravelMapApp {
     this.updateActiveProfileButton();
     this.renderProfilePicker();
     this.renderProfileFilterPills();
+    this.updateUploadAvailability();
   }
 
   updateActiveProfileButton() {
@@ -572,6 +585,7 @@ class TravelMapApp {
       feat.properties = { ...feat.properties, color, profileColor: color };
     });
     this.updateActiveProfileButton();
+    this.updateUploadAvailability();
     this.renderMap();
   }
 
@@ -851,8 +865,7 @@ class TravelMapApp {
     this.lightboxTitleEl.textContent = photo.locationName || photo.name || "Fotoansicht";
     this.lightboxCaptionEl.textContent = photo.blogTitle ? `Eintrag: ${photo.blogTitle}` : (photo.name || "");
 
-    const targetBlogUrl = sanitizeSafeUrl(photo.blogUrl) || DEFAULT_BLOG_URL;
-    this.lightboxBlogLinkEl.href = targetBlogUrl;
+    this.lightboxBlogLinkEl.href = getSupportedBlogUrl(photo.blogUrl);
 
     if (this.lbPhotos.length > 1) {
       this.lightboxNavEl.hidden = false;
@@ -1637,9 +1650,32 @@ class TravelMapApp {
   }
 
   openUploadConfirmation() {
-    if (!this.uploadConfirmation || this.isUploading) return;
+    this.updateUploadAvailability();
+    if (!this.uploadConfirmation || this.pushBtn?.disabled) return;
     this.renderUploadSummary();
     this.uploadConfirmation.hidden = false;
+  }
+
+  updateUploadAvailability() {
+    if (!this.pushBtn && !this.confirmUploadBtn) return;
+    const hasBaseline = Boolean(this.uploadOriginalCollection && this.uploadBaselineCollection);
+    const hasChanges = hasBaseline && JSON.stringify(serializeCollection(
+      this.collection,
+      this.uploadOriginalCollection,
+      this.uploadBaselineCollection
+    )) !== JSON.stringify(this.uploadOriginalCollection);
+    const disabled = this.isUploading || !hasChanges;
+    const title = this.isUploading ? "Upload läuft" :
+      (!hasBaseline ? "Daten konnten nicht geladen werden – bitte Seite neu laden" :
+        (hasChanges ? "Änderungen hochladen" : "Keine Änderungen zum Hochladen"));
+    if (this.pushBtn) {
+      this.pushBtn.disabled = disabled;
+      this.pushBtn.title = title;
+    }
+    if (this.confirmUploadBtn) {
+      this.confirmUploadBtn.disabled = disabled;
+      this.confirmUploadBtn.title = title;
+    }
   }
 
   getPendingFeatureChanges() {
@@ -1653,6 +1689,51 @@ class TravelMapApp {
       ),
       deleted: this.uploadBaselineFeatures.filter((feat) => !current.has(feat.id))
     };
+  }
+
+  discardFeatureChange(featureId, changeType) {
+    if (this.isUploading) return;
+    const changes = this.getPendingFeatureChanges();
+    const feature = changes?.[changeType]?.find((item) => item.id === featureId);
+    if (!feature) {
+      this.showToast("Die Änderung ist nicht mehr vorhanden.");
+      this.renderUploadSummary();
+      this.updateUploadAvailability();
+      return;
+    }
+
+    const title = feature.properties?.title || feature.properties?.name || "Eintrag";
+    const action = changeType === "added"
+      ? "Der hinzugefügte Eintrag wird entfernt."
+      : (changeType === "deleted"
+        ? "Der gelöschte Eintrag wird wiederhergestellt."
+        : "Der Eintrag wird auf seinen vorherigen Stand zurückgesetzt.");
+    const draftWarning = this.selectedFeatureId === featureId && this.entryDrawer && !this.entryDrawer.hidden
+      ? "\nEin offener Bearbeitungsentwurf für diesen Eintrag wird ebenfalls verworfen."
+      : "";
+    if (!window.confirm(`Änderung an „${title}“ verwerfen?\n${action}${draftWarning}`)) return;
+
+    if (this.selectedFeatureId === featureId) this.closeDrawer();
+    const index = this.collection.features.findIndex((item) => item.id === featureId);
+    if (changeType === "added") {
+      this.collection.features.splice(index, 1);
+    } else {
+      const baselineIndex = this.uploadBaselineFeatures.findIndex((item) => item.id === featureId);
+      const restored = JSON.parse(JSON.stringify(this.uploadBaselineFeatures[baselineIndex]));
+      if (changeType === "edited") {
+        this.collection.features.splice(index, 1, restored);
+      } else {
+        const laterIds = new Set(this.uploadBaselineFeatures.slice(baselineIndex + 1).map((item) => item.id));
+        const insertAt = this.collection.features.findIndex((item) => laterIds.has(item.id));
+        this.collection.features.splice(insertAt < 0 ? this.collection.features.length : insertAt, 0, restored);
+      }
+    }
+
+    this.syncProfileControls();
+    this.renderMap(false);
+    this.renderUploadSummary();
+    this.uploadChangesEl?.focus();
+    this.showToast(`Änderung an „${title}“ verworfen.`);
   }
 
   renderUploadChanges() {
@@ -1669,9 +1750,9 @@ class TravelMapApp {
     }
 
     const groups = [
-      ["Hinzugefügt", changes.added],
-      ["Bearbeitet", changes.edited],
-      ["Gelöscht", changes.deleted]
+      ["Hinzugefügt", changes.added, "added"],
+      ["Bearbeitet", changes.edited, "edited"],
+      ["Gelöscht", changes.deleted, "deleted"]
     ];
     if (groups.every(([, features]) => features.length === 0)) {
       this.uploadChangesEl.appendChild(createElement(
@@ -1682,7 +1763,7 @@ class TravelMapApp {
       return;
     }
 
-    groups.forEach(([heading, features]) => {
+    groups.forEach(([heading, features, changeType]) => {
       if (features.length === 0) return;
       const group = createElement("div", "tmap-upload-change-group");
       group.appendChild(createElement("h4", null, `${heading} (${features.length})`));
@@ -1708,6 +1789,11 @@ class TravelMapApp {
           createElement("strong", "tmap-upload-change__title", title),
           createElement("span", "tmap-upload-change__details", details.join(" · "))
         );
+        const discardBtn = createElement("button", "tmap-upload-change__discard", "Änderung verwerfen");
+        discardBtn.type = "button";
+        discardBtn.setAttribute("aria-label", `Änderung an ${title} verwerfen`);
+        discardBtn.addEventListener("click", () => this.discardFeatureChange(feat.id, changeType));
+        item.appendChild(discardBtn);
         list.appendChild(item);
       });
       group.appendChild(list);
@@ -1722,7 +1808,7 @@ class TravelMapApp {
     const photoCount = features.reduce((count, feat) => count + this.getFeaturePhotos(feat).length, 0);
     const numberFormat = new Intl.NumberFormat("de-DE");
     const stats = [
-      ["Einträge gesamt", features.length],
+      ["Einträge im Bestand", features.length],
       ["Locations", places],
       ["Tracks", routes],
       ["Verknüpfte Fotos", photoCount]
@@ -1787,8 +1873,7 @@ class TravelMapApp {
       return;
     }
     this.isUploading = true;
-    if (this.pushBtn) this.pushBtn.disabled = true;
-    if (this.confirmUploadBtn) this.confirmUploadBtn.disabled = true;
+    this.updateUploadAvailability();
     this.showToast("Lade nach GitHub hoch...");
     try {
       const client = this.createClient();
@@ -1817,8 +1902,7 @@ class TravelMapApp {
       this.showToast(`Upload fehlgeschlagen: ${err.message}`);
     } finally {
       this.isUploading = false;
-      if (this.pushBtn) this.pushBtn.disabled = false;
-      if (this.confirmUploadBtn) this.confirmUploadBtn.disabled = false;
+      this.updateUploadAvailability();
     }
   }
 

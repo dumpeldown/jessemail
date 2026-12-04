@@ -122,6 +122,14 @@ body.travel-map-fullscreen > main {
   cursor: not-allowed;
 }
 
+.tmap-pill[data-gh-push]:disabled,
+.tmap-pill[data-confirm-upload]:disabled {
+  background: #64748b;
+  border-color: #64748b;
+  color: #fff;
+  opacity: 1;
+}
+
 .tmap-pill.is-active {
   background: #0f172a;
   border-color: var(--tmap-accent);
@@ -713,6 +721,12 @@ body.travel-map-fullscreen > main {
   gap: 1rem;
 }
 
+.tmap-upload-total-title {
+  margin: 0 0 0.6rem;
+  color: var(--tmap-text-dark);
+  font-size: 0.88rem;
+}
+
 .tmap-upload-stats {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -818,6 +832,24 @@ body.travel-map-fullscreen > main {
 .tmap-upload-change__details {
   color: var(--tmap-muted-dark);
   font-size: 0.75rem;
+}
+
+.tmap-upload-change__discard {
+  align-self: flex-start;
+  min-height: 44px;
+  margin-top: 0.35rem;
+  padding: 0.3rem 0.55rem;
+  border: 1px solid #b91c1c;
+  border-radius: 6px;
+  background: transparent;
+  color: #b91c1c;
+  font: inherit;
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.tmap-upload-change__discard:hover {
+  background: #fee2e2;
 }
 
 .tmap-upload-profiles ul {

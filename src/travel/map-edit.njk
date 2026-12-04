@@ -33,7 +33,7 @@ pageStyles:
       <button type="button" class="tmap-pill" data-open-gh-modal>
         <span data-gh-badge>GitHub</span>
       </button>
-      <button type="button" class="tmap-pill tmap-pill--primary" data-gh-push>Hochladen</button>
+      <button type="button" class="tmap-pill tmap-pill--primary" data-gh-push disabled title="Daten werden geladen">Hochladen</button>
       <button type="button" class="tmap-pill tmap-pill--ghost" data-export-geojson title="Als GeoJSON herunterladen">Export</button>
     </div>
   </div>
@@ -181,14 +181,17 @@ pageStyles:
         <h2 id="tmap-upload-title" class="tmap-modal__title">Upload bestätigen</h2>
       </header>
       <div class="tmap-modal__body">
-        <div class="tmap-upload-stats" data-upload-stats></div>
+        <section aria-labelledby="tmap-upload-total-title">
+          <h3 id="tmap-upload-total-title" class="tmap-upload-total-title">Gesamtbestand – keine Änderungsanzahl</h3>
+          <div class="tmap-upload-stats" data-upload-stats></div>
+        </section>
         <section class="tmap-upload-changes" aria-labelledby="tmap-upload-changes-title">
           <h3 id="tmap-upload-changes-title">Ausstehende Änderungen</h3>
-          <p class="tmap-upload-changes__hint">Verglichen mit dem geladenen Stand bzw. dem letzten erfolgreichen Upload in dieser Sitzung, nicht mit späteren Änderungen auf GitHub.</p>
-          <div data-upload-changes></div>
+          <p class="tmap-upload-changes__hint">Verglichen mit dem geladenen Stand bzw. dem letzten erfolgreichen Upload in dieser Sitzung, nicht mit späteren Änderungen auf GitHub. Einzelne Änderungen können hier verworfen werden.</p>
+          <div data-upload-changes tabindex="-1" aria-labelledby="tmap-upload-changes-title"></div>
         </section>
         <section class="tmap-upload-profiles" aria-labelledby="tmap-upload-profiles-title">
-          <h3 id="tmap-upload-profiles-title">Verteilung nach Profil</h3>
+          <h3 id="tmap-upload-profiles-title">Gesamtbestand nach Profil</h3>
           <ul data-upload-profile-list></ul>
         </section>
       </div>
@@ -272,7 +275,7 @@ pageStyles:
         </div>
         <div class="tmap-lightbox-actions">
           <span class="tmap-status tmap-status--inline" data-lightbox-caption></span>
-          <a class="tmap-pill tmap-pill--primary" href="/travel/" data-lightbox-blog-link>
+          <a class="tmap-pill tmap-pill--primary" href="/travel/" target="_blank" rel="noopener noreferrer" data-lightbox-blog-link>
             Zum Travelblog-Eintrag →
           </a>
         </div>
