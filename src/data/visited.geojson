@@ -9979,6 +9979,271 @@
         "notes": "",
         "photo": ""
       }
+    },
+    {
+      "type": "Feature",
+      "id": "feat-1796364702454-9oxhh",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            100.331349,
+            5.41417
+          ],
+          [
+            100.332041,
+            5.414672
+          ],
+          [
+            100.331987,
+            5.414977
+          ],
+          [
+            100.333098,
+            5.416121
+          ],
+          [
+            100.334723,
+            5.417412
+          ],
+          [
+            100.335925,
+            5.416899
+          ],
+          [
+            100.337555,
+            5.416407
+          ],
+          [
+            100.337963,
+            5.416814
+          ],
+          [
+            100.339208,
+            5.41577
+          ],
+          [
+            100.342051,
+            5.419981
+          ],
+          [
+            100.344229,
+            5.419404
+          ],
+          [
+            100.344551,
+            5.420174
+          ],
+          [
+            100.343928,
+            5.42043
+          ],
+          [
+            100.343285,
+            5.420687
+          ],
+          [
+            100.342973,
+            5.421371
+          ],
+          [
+            100.341858,
+            5.422141
+          ],
+          [
+            100.341375,
+            5.420505
+          ],
+          [
+            100.341289,
+            5.420003
+          ],
+          [
+            100.338843,
+            5.416315
+          ],
+          [
+            100.338323,
+            5.416813
+          ],
+          [
+            100.339218,
+            5.418149
+          ],
+          [
+            100.338977,
+            5.418336
+          ],
+          [
+            100.338821,
+            5.418267
+          ],
+          [
+            100.338151,
+            5.418657
+          ],
+          [
+            100.337641,
+            5.418876
+          ],
+          [
+            100.337346,
+            5.418459
+          ],
+          [
+            100.336896,
+            5.417994
+          ],
+          [
+            100.337942,
+            5.417048
+          ],
+          [
+            100.339648,
+            5.415397
+          ],
+          [
+            100.340817,
+            5.413619
+          ],
+          [
+            100.341482,
+            5.413138
+          ],
+          [
+            100.34072,
+            5.413544
+          ],
+          [
+            100.339894,
+            5.413095
+          ],
+          [
+            100.340613,
+            5.412251
+          ],
+          [
+            100.339841,
+            5.413202
+          ],
+          [
+            100.343682,
+            5.415768
+          ],
+          [
+            100.345205,
+            5.418526
+          ],
+          [
+            100.344357,
+            5.419146
+          ],
+          [
+            100.343328,
+            5.41844
+          ],
+          [
+            100.33969,
+            5.415492
+          ],
+          [
+            100.34013,
+            5.414413
+          ],
+          [
+            100.339015,
+            5.413632
+          ],
+          [
+            100.336343,
+            5.411815
+          ],
+          [
+            100.33659,
+            5.411462
+          ],
+          [
+            100.335002,
+            5.410607
+          ],
+          [
+            100.333704,
+            5.409709
+          ],
+          [
+            100.333124,
+            5.409024
+          ],
+          [
+            100.33233,
+            5.407964
+          ],
+          [
+            100.33247,
+            5.407772
+          ],
+          [
+            100.331939,
+            5.406863
+          ]
+        ]
+      },
+      "properties": {
+        "title": "Georgetown",
+        "name": "Georgetown",
+        "category": "street",
+        "profile": "Jurek",
+        "profileId": "jurek",
+        "profileName": "Jurek",
+        "color": "#f97316",
+        "profileColor": "#f97316",
+        "date": "2026-12-04",
+        "visitedAt": "2026-12-04",
+        "notes": "",
+        "photo": "/assets/img/optimized/76299-1200w.jpeg",
+        "photos": [
+          {
+            "path": "src/assets/img/uploads/76299.jpg",
+            "url": "/assets/img/optimized/76299-1200w.jpeg",
+            "rawUrl": "https://raw.githubusercontent.com/dumpeldown/jessemail/main/src/assets/img/uploads/76299.jpg",
+            "name": "76299.jpg",
+            "blogUrl": "/travel/2026-10-19-malaysia-melting-pot-of-cultures/#8-11-2026-bewegung:~:text=8.11.2026%20%2D%20Bewegung",
+            "blogTitle": "Malaysia - Melting Pot of Cultures — 8.11.2026 - Bewegung"
+          },
+          {
+            "path": "src/assets/img/uploads/76290.jpg",
+            "url": "/assets/img/optimized/76290-1200w.jpeg",
+            "rawUrl": "https://raw.githubusercontent.com/dumpeldown/jessemail/main/src/assets/img/uploads/76290.jpg",
+            "name": "76290.jpg",
+            "blogUrl": "/travel/2026-10-19-malaysia-melting-pot-of-cultures/#8-11-2026-bewegung:~:text=8.11.2026%20%2D%20Bewegung",
+            "blogTitle": "Malaysia - Melting Pot of Cultures — 8.11.2026 - Bewegung"
+          },
+          {
+            "path": "src/assets/img/uploads/76253.jpg",
+            "url": "/assets/img/optimized/76253-1200w.jpeg",
+            "rawUrl": "https://raw.githubusercontent.com/dumpeldown/jessemail/main/src/assets/img/uploads/76253.jpg",
+            "name": "76253.jpg",
+            "blogUrl": "/travel/2026-10-19-malaysia-melting-pot-of-cultures/#8-11-2026-bewegung:~:text=8.11.2026%20%2D%20Bewegung",
+            "blogTitle": "Malaysia - Melting Pot of Cultures — 8.11.2026 - Bewegung"
+          },
+          {
+            "path": "src/assets/img/uploads/76252.jpg",
+            "url": "/assets/img/optimized/76252-1200w.jpeg",
+            "rawUrl": "https://raw.githubusercontent.com/dumpeldown/jessemail/main/src/assets/img/uploads/76252.jpg",
+            "name": "76252.jpg",
+            "blogUrl": "/travel/2026-10-19-malaysia-melting-pot-of-cultures/#8-11-2026-bewegung:~:text=8.11.2026%20%2D%20Bewegung",
+            "blogTitle": "Malaysia - Melting Pot of Cultures — 8.11.2026 - Bewegung"
+          },
+          {
+            "path": "src/assets/img/uploads/76182.jpg",
+            "url": "/assets/img/optimized/76182-1200w.jpeg",
+            "rawUrl": "https://raw.githubusercontent.com/dumpeldown/jessemail/main/src/assets/img/uploads/76182.jpg",
+            "name": "76182.jpg",
+            "blogUrl": "/travel/2026-10-19-malaysia-melting-pot-of-cultures/#8-11-2026-bewegung:~:text=8.11.2026%20%2D%20Bewegung",
+            "blogTitle": "Malaysia - Melting Pot of Cultures — 8.11.2026 - Bewegung"
+          }
+        ]
+      }
     }
   ]
 }
