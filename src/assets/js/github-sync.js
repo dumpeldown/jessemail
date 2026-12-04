@@ -216,6 +216,128 @@ export function normalizeCollection(raw) {
   };
 }
 
+function jsonEqual(left, right) {
+  if (left === right) return true;
+  if (!left || !right || typeof left !== 'object' || typeof right !== 'object') return false;
+  if (Array.isArray(left) !== Array.isArray(right)) return false;
+  const leftKeys = Object.keys(left);
+  const rightKeys = Object.keys(right);
+  return leftKeys.length === rightKeys.length &&
+    leftKeys.every((key) => Object.prototype.hasOwnProperty.call(right, key) && jsonEqual(left[key], right[key]));
+}
+
+function serializeChangedFeature(feature, baseline, original) {
+  const result = { ...original };
+  if (!jsonEqual(feature.geometry, baseline.geometry)) result.geometry = feature.geometry;
+  if (!original.id && !original.properties?.id) result.id = feature.id;
+
+  const properties = { ...original.properties };
+  const before = baseline.properties || {};
+  const after = feature.properties || {};
+  const aliases = [
+    ['name', 'title'],
+    ['visitedAt', 'date'],
+    ['profileName', 'profile'],
+    ['profileColor', 'color']
+  ];
+  const aliasKeys = new Set(aliases.flat());
+
+  for (const group of aliases) {
+    const changed = group.filter((key) => !jsonEqual(before[key], after[key]));
+    if (changed.length === 0) continue;
+    const value = after[changed[0]];
+    const existing = group.filter((key) => Object.prototype.hasOwnProperty.call(properties, key));
+    const targets = existing.length ? existing : [group[0]];
+    for (const key of targets) {
+      if (value === undefined) delete properties[key];
+      else properties[key] = value;
+    }
+  }
+
+  for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
+    if (aliasKeys.has(key) || jsonEqual(before[key], after[key])) continue;
+    if (after[key] === undefined) delete properties[key];
+    else properties[key] = after[key];
+  }
+  result.properties = properties;
+  return result;
+}
+
+function serializeProfiles(profiles, baselineProfiles, originalProfiles) {
+  if (jsonEqual(profiles, baselineProfiles)) return originalProfiles;
+  const written = new Set();
+  const isArray = Array.isArray(originalProfiles);
+  const source = originalProfiles && typeof originalProfiles === 'object' ? originalProfiles : [];
+  const result = isArray || Array.isArray(source) ? [] : {};
+  const entries = Array.isArray(source) ? source.map((value) => [null, value]) : Object.entries(source);
+
+  for (const [key, value] of entries) {
+    const raw = key === null ? [value] : { [key]: value };
+    const names = [...extractProfilesMap(raw).byName.keys()];
+    const name = names[0];
+    if (!name || !profiles[name]) {
+      if (!name) {
+        if (Array.isArray(result)) result.push(value);
+        else result[key] = value;
+      }
+      continue;
+    }
+    written.add(name);
+    let updated = value;
+    if (!jsonEqual(profiles[name], baselineProfiles[name])) {
+      const current = profiles[name];
+      const previous = baselineProfiles[name] || {};
+      if (value && typeof value === 'object') {
+        updated = { ...value };
+        if (current.id !== previous.id) updated.id = current.id;
+        if (current.color !== previous.color) {
+          updated[Object.prototype.hasOwnProperty.call(updated, 'profileColor') && !Object.prototype.hasOwnProperty.call(updated, 'color')
+            ? 'profileColor' : 'color'] = current.color;
+        }
+      } else if (current.id === previous.id && typeof value === 'string') {
+        updated = current.color;
+      } else {
+        updated = { ...current };
+      }
+    }
+    if (Array.isArray(result)) result.push(updated);
+    else result[key] = updated;
+  }
+
+  for (const [name, profile] of Object.entries(profiles)) {
+    if (written.has(name) || jsonEqual(profile, baselineProfiles[name])) continue;
+    if (Array.isArray(result)) result.push({ id: profile.id, name, color: profile.color });
+    else result[name] = { ...profile };
+  }
+  return result;
+}
+
+export function serializeCollection(collection, original, baseline) {
+  if (!original || !baseline) return collection;
+  const current = new Map(collection.features.map((feat) => [feat.id, feat]));
+  const written = new Set();
+  const features = [];
+  let baselineIndex = 0;
+  for (const raw of original.features || []) {
+    if (!raw || raw.type !== 'Feature' || !raw.geometry || !raw.geometry.type) {
+      features.push(raw);
+      continue;
+    }
+    const before = baseline.features[baselineIndex++];
+    const feat = before && current.get(before.id);
+    if (!feat) continue;
+    written.add(feat.id);
+    features.push(jsonEqual(feat, before) ? raw : serializeChangedFeature(feat, before, raw));
+  }
+  for (const feat of collection.features) {
+    if (!written.has(feat.id)) features.push(feat);
+  }
+  const result = { ...original, features };
+  const profiles = serializeProfiles(collection.profiles, baseline.profiles, original.profiles);
+  if (profiles !== undefined) result.profiles = profiles;
+  return result;
+}
+
 function perpendicularDistance(point, lineStart, lineEnd) {
   const [x, y] = point;
   const [x1, y1] = lineStart;
@@ -575,11 +697,21 @@ export class GitHubGeoJsonClient {
     };
   }
 
-  async pushGeoJson(featureCollection, commitMessage) {
+  async pushGeoJson(featureCollection, commitMessage, expectedData = null) {
     if (!this.token) {
       throw new GitHubSyncError('Kein Personal Access Token angegeben.', 401, 'MISSING_TOKEN');
     }
     const existing = await this.fetchGeoJson();
+    if (!existing.isNewFile && jsonEqual(featureCollection, existing.data)) {
+      return { unchanged: true };
+    }
+    if (!existing.isNewFile && expectedData && !jsonEqual(expectedData, existing.data)) {
+      throw new GitHubSyncError(
+        'Die GitHub-Datei unterscheidet sich vom geladenen Stand. Bitte Entwurf exportieren und die Seite nach der Aktualisierung neu laden.',
+        409,
+        'CONFLICT'
+      );
+    }
     return this.commitGeoJson(featureCollection, commitMessage, existing.sha);
   }
 }

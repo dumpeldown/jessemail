@@ -1,4 +1,4 @@
-import { GitHubMediaClient, GitHubSyncClient, normalizeCollection, parseGpxToFeatures, slugifyProfileId } from "./github-sync.js";
+import { GitHubMediaClient, GitHubSyncClient, normalizeCollection, parseGpxToFeatures, serializeCollection, slugifyProfileId } from "./github-sync.js";
 
 const SESSION_TOKEN_KEY = "jessemail_travel_pat_session";
 const LOCAL_TOKEN_KEY = "jessemail_travel_pat_local";
@@ -48,6 +48,8 @@ class TravelMapApp {
     this.isEditMode = root.getAttribute("data-map-mode") === "edit";
     this.collection = normalizeCollection({ type: "FeatureCollection", profiles: {}, features: [] });
     this.uploadBaselineFeatures = null;
+    this.uploadBaselineCollection = null;
+    this.uploadOriginalCollection = null;
     this.activeProfile = "Jurek";
     this.selectedFilterProfile = "__ALL__";
     this.drawMode = null;
@@ -56,6 +58,11 @@ class TravelMapApp {
     this.draftPolyline = null;
     this.draftPhotos = [];
     this.selectedFeatureId = null;
+    this.geometryDraft = null;
+    this.geometryEditing = false;
+    this.geometryMarkers = [];
+    this.selectedPointIndex = null;
+    this.geometryPreview = null;
     this.map = null;
     this.featureLayerGroup = null;
     this.draftLayerGroup = null;
@@ -120,6 +127,14 @@ class TravelMapApp {
     this.featurePhotosListEl = this.root.querySelector("[data-feature-photos-list]");
     this.saveFeatureBtn = this.root.querySelector("[data-save-feature]");
     this.deleteSelectedBtn = this.root.querySelector("[data-delete-selected]");
+    this.geometryControl = this.root.querySelector("[data-geometry-control]");
+    this.editGeometryBtn = this.root.querySelector("[data-edit-geometry]");
+    this.geometryDraftHint = this.root.querySelector("[data-geometry-draft-hint]");
+    this.geometryToolbar = this.root.querySelector("[data-geometry-toolbar]");
+    this.geometryStatus = this.root.querySelector("[data-geometry-status]");
+    this.deletePointBtn = this.root.querySelector("[data-delete-point]");
+    this.cancelGeometryBtn = this.root.querySelector("[data-cancel-geometry]");
+    this.finishGeometryBtn = this.root.querySelector("[data-finish-geometry]");
 
     // GitHub settings modal
     this.ghModal = this.root.querySelector("[data-gh-modal]");
@@ -313,6 +328,10 @@ class TravelMapApp {
     this.closeDrawerBtn?.addEventListener("click", () => this.closeDrawer());
     this.saveFeatureBtn?.addEventListener("click", () => this.saveFeatureFromForm());
     this.deleteSelectedBtn?.addEventListener("click", () => this.deleteSelectedFeature());
+    this.editGeometryBtn?.addEventListener("click", () => this.startGeometryEditing());
+    this.deletePointBtn?.addEventListener("click", () => this.deleteGeometryPoint());
+    this.cancelGeometryBtn?.addEventListener("click", () => this.finishGeometryEditing(true));
+    this.finishGeometryBtn?.addEventListener("click", () => this.finishGeometryEditing(false));
 
     this.gpxFilesInput?.addEventListener("change", (e) => this.handleGpxFiles(e.target.files));
     this.pushBtn?.addEventListener("click", () => this.openUploadConfirmation());
@@ -374,6 +393,8 @@ class TravelMapApp {
         this.uploadConfirmation.hidden = true;
       } else if (this.profilePicker && !this.profilePicker.hidden) {
         this.closeProfilePicker();
+      } else if (this.geometryEditing) {
+        this.finishGeometryEditing(true);
       } else if (this.entryDrawer && !this.entryDrawer.hidden) {
         this.closeDrawer();
       }
@@ -386,7 +407,7 @@ class TravelMapApp {
       if (res.ok) {
         const raw = await res.json();
         this.collection = normalizeCollection(raw);
-        this.uploadBaselineFeatures = JSON.parse(JSON.stringify(this.collection.features));
+        this.uploadOriginalCollection = JSON.parse(JSON.stringify(raw));
       } else {
         this.collection = normalizeCollection({ type: "FeatureCollection", profiles: {}, features: [] });
       }
@@ -394,6 +415,10 @@ class TravelMapApp {
       this.collection = normalizeCollection({ type: "FeatureCollection", profiles: {}, features: [] });
     }
     this.syncProfileControls();
+    if (this.uploadOriginalCollection) {
+      this.uploadBaselineCollection = JSON.parse(JSON.stringify(this.collection));
+      this.uploadBaselineFeatures = this.uploadBaselineCollection.features;
+    }
     this.renderMap();
     if (this.isEditMode && this.profilePicker) {
       this.profilePicker.hidden = false;
@@ -668,7 +693,7 @@ class TravelMapApp {
 
     if (isMulti) {
       const badge = createElement("span", "tmap-photo-pin__badge", `${count}×`);
-      badge.title = `${count} Fotos an diesem Ort`;
+      badge.title = `${count} Fotos an dieser Location`;
       wrapper.appendChild(badge);
     }
 
@@ -681,7 +706,7 @@ class TravelMapApp {
     });
   }
 
-  renderMap() {
+  renderMap(fitBounds = true) {
     if (!this.map || !this.featureLayerGroup) {
       return;
     }
@@ -690,6 +715,7 @@ class TravelMapApp {
     const bounds = [];
 
     visible.forEach((feat) => {
+      if (this.geometryDraft && feat.id === this.selectedFeatureId) return;
       const color = this.getFeatureColor(feat);
       const props = feat.properties || {};
       const photos = this.getFeaturePhotos(feat);
@@ -699,7 +725,7 @@ class TravelMapApp {
         if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
         const marker = photos.length > 0
           ? window.L.marker([lat, lon], {
-              icon: this.createPhotoMarkerIcon(photos, props.title || props.name || "Ort", color)
+              icon: this.createPhotoMarkerIcon(photos, props.title || props.name || "Location", color)
             })
           : window.L.circleMarker([lat, lon], {
               radius: 8,
@@ -734,7 +760,7 @@ class TravelMapApp {
       }
     });
 
-    if (bounds.length > 0 && !this.drawMode) {
+    if (fitBounds && bounds.length > 0 && !this.drawMode) {
       this.map.fitBounds(bounds, { padding: [32, 32], maxZoom: 15 });
     }
   }
@@ -746,7 +772,7 @@ class TravelMapApp {
     const profileName = this.resolveFeatureProfileName(feat);
 
     const wrap = createElement("div", "tmap-popup");
-    let badgeText = props.category === "street" ? "Straßenzug" : "Ort";
+    let badgeText = props.category === "street" ? "Track" : "Location";
     if (photos.length > 1) {
       badgeText = `${photos.length} Fotos`;
     } else if (photos.length === 1) {
@@ -759,7 +785,7 @@ class TravelMapApp {
     const meta = createElement(
       "div",
       null,
-      `Profil: ${profileName} · Typ: ${props.category === "street" ? "Straßenzug" : "Ort"}`
+      `Profil: ${profileName} · Typ: ${props.category === "street" ? "Track" : "Location"}`
     );
     meta.style.color = color;
     wrap.appendChild(title);
@@ -855,9 +881,11 @@ class TravelMapApp {
   closeDrawer() {
     if (!this.entryDrawer) return;
     this.entryDrawer.hidden = true;
+    const hadGeometryDraft = Boolean(this.geometryDraft);
     this.cancelDrawMode();
     this.selectedFeatureId = null;
     if (this.deleteSelectedBtn) this.deleteSelectedBtn.disabled = true;
+    if (hadGeometryDraft) this.renderMap(false);
   }
 
   renderDraftPhotosList() {
@@ -904,10 +932,12 @@ class TravelMapApp {
   }
 
   selectFeature(featureId) {
-    if (!this.isEditMode) return;
+    if (!this.isEditMode || this.geometryEditing) return;
     const feat = this.collection.features.find((f) => f.id === featureId);
     if (!feat || !this.isFeatureOwnedByActiveProfile(feat)) return;
+    const hadGeometryDraft = Boolean(this.geometryDraft);
     this.cancelDrawMode();
+    if (hadGeometryDraft) this.renderMap(false);
     this.selectedFeatureId = featureId;
     if (this.deleteSelectedBtn) this.deleteSelectedBtn.disabled = !feat;
 
@@ -921,7 +951,144 @@ class TravelMapApp {
     this.draftPhotos = Array.isArray(props.photos) ? props.photos.map((p) => ({ ...p })) : [];
     this.renderDraftPhotosList();
     this.photoInput.value = this.draftPhotos.length > 0 ? "" : (props.photo || "");
+    if (this.geometryControl) {
+      this.geometryControl.hidden = !["Point", "LineString"].includes(feat.geometry?.type);
+    }
+    if (this.editGeometryBtn) {
+      this.editGeometryBtn.textContent = feat.geometry?.type === "Point" ? "Position bearbeiten" : "Punkte bearbeiten";
+    }
     this.openDrawer("Eintrag bearbeiten");
+  }
+
+  startGeometryEditing() {
+    const feat = this.collection.features.find((f) => f.id === this.selectedFeatureId);
+    if (!this.map || !this.draftLayerGroup || !feat || !this.isFeatureOwnedByActiveProfile(feat)) return;
+    if (!this.geometryDraft) {
+      const type = feat.geometry?.type;
+      const points = type === "Point" ? [feat.geometry.coordinates] :
+        (type === "LineString" ? feat.geometry.coordinates : null);
+      if (!Array.isArray(points) || points.length < (type === "Point" ? 1 : 2) ||
+          points.some((point) => !Array.isArray(point) || !Number.isFinite(point[0]) || !Number.isFinite(point[1]))) {
+        this.showToast("Die Koordinaten dieses Eintrags können nicht bearbeitet werden.");
+        return;
+      }
+      this.geometryDraft = { type, points: points.map((point) => [...point]) };
+    }
+
+    this.geometryEditing = true;
+    this.selectedPointIndex = null;
+    if (this.entryDrawer) this.entryDrawer.hidden = true;
+    if (this.geometryToolbar) this.geometryToolbar.hidden = false;
+    this.map.closePopup();
+    this.renderMap(false);
+    this.renderGeometryDraft();
+  }
+
+  renderGeometryDraft() {
+    if (!this.geometryDraft || !this.draftLayerGroup) return;
+    this.draftLayerGroup.clearLayers();
+    this.geometryMarkers = [];
+    this.geometryPreview = null;
+    const points = this.geometryDraft.points;
+    const latLngs = points.map(([lng, lat]) => [lat, lng]);
+    const color = this.getProfileColor(this.activeProfile);
+
+    if (this.geometryDraft.type === "LineString") {
+      this.geometryPreview = window.L.polyline(latLngs, {
+        color, weight: 5, opacity: 0.9, dashArray: "6 4", interactive: false
+      }).addTo(this.draftLayerGroup);
+    } else if (!this.geometryEditing) {
+      window.L.circleMarker(latLngs[0], {
+        radius: 8, color, fillColor: color, fillOpacity: 0.9, interactive: false
+      }).addTo(this.draftLayerGroup);
+    }
+
+    if (this.geometryEditing) {
+      points.forEach(([lng, lat], index) => {
+        const marker = window.L.marker([lat, lng], {
+          draggable: true,
+          title: this.geometryDraft.type === "Point" ? "Location verschieben" : `Punkt ${index + 1} auswählen oder verschieben`,
+          icon: window.L.divIcon({
+            className: "tmap-geometry-point",
+            html: "<span></span>",
+            iconSize: [28, 28],
+            iconAnchor: [14, 14]
+          })
+        });
+        marker.on("click", () => this.selectGeometryPoint(index));
+        marker.on("dragstart", () => this.selectGeometryPoint(index));
+        marker.on("drag", () => {
+          const position = marker.getLatLng();
+          const point = this.geometryDraft.points[index];
+          point[0] = Number(position.lng.toFixed(6));
+          point[1] = Number(position.lat.toFixed(6));
+          if (this.geometryPreview) {
+            this.geometryPreview.setLatLngs(this.geometryDraft.points.map(([lon, latitude]) => [latitude, lon]));
+          }
+        });
+        marker.addTo(this.draftLayerGroup);
+        this.geometryMarkers.push(marker);
+      });
+    }
+    this.updateGeometryControls();
+  }
+
+  selectGeometryPoint(index) {
+    if (!this.geometryEditing || !this.geometryDraft || !this.geometryDraft.points[index]) return;
+    this.selectedPointIndex = index;
+    this.geometryMarkers.forEach((marker, markerIndex) => {
+      marker.getElement()?.classList.toggle("is-selected", markerIndex === index);
+    });
+    this.updateGeometryControls();
+  }
+
+  updateGeometryControls() {
+    if (!this.geometryDraft) return;
+    const isTrack = this.geometryDraft.type === "LineString";
+    const count = this.geometryDraft.points.length;
+    if (this.geometryStatus) {
+      if (!isTrack) {
+        this.geometryStatus.textContent = "Location auf der Karte an die richtige Position ziehen.";
+      } else if (this.selectedPointIndex === null) {
+        this.geometryStatus.textContent = `${count} Punkte. Punkt antippen oder ziehen; zum Auswählen gegebenenfalls heranzoomen.`;
+      } else if (count <= 2) {
+        this.geometryStatus.textContent = `Punkt ${this.selectedPointIndex + 1} von ${count}. Ein Track benötigt mindestens zwei Punkte.`;
+      } else {
+        this.geometryStatus.textContent = `Punkt ${this.selectedPointIndex + 1} von ${count} ausgewählt. Zum Verschieben ziehen.`;
+      }
+    }
+    if (this.deletePointBtn) {
+      this.deletePointBtn.hidden = !isTrack;
+      this.deletePointBtn.disabled = this.selectedPointIndex === null || count <= 2;
+    }
+  }
+
+  deleteGeometryPoint() {
+    if (!this.geometryEditing || this.geometryDraft?.type !== "LineString" || this.selectedPointIndex === null) return;
+    if (this.geometryDraft.points.length <= 2) {
+      this.showToast("Ein Track benötigt mindestens zwei Punkte.");
+      return;
+    }
+    this.geometryDraft.points.splice(this.selectedPointIndex, 1);
+    this.selectedPointIndex = null;
+    this.renderGeometryDraft();
+  }
+
+  finishGeometryEditing(discard) {
+    if (!this.geometryEditing || !this.geometryDraft) return;
+    this.geometryEditing = false;
+    if (this.geometryToolbar) this.geometryToolbar.hidden = true;
+    const feat = this.collection.features.find((f) => f.id === this.selectedFeatureId);
+    const coordinates = this.geometryDraft.type === "Point" ? this.geometryDraft.points[0] : this.geometryDraft.points;
+    if (discard || !feat || JSON.stringify(coordinates) === JSON.stringify(feat.geometry.coordinates)) {
+      this.geometryDraft = null;
+      this.draftLayerGroup?.clearLayers();
+      this.renderMap(false);
+    } else {
+      this.renderGeometryDraft();
+    }
+    if (this.geometryDraftHint) this.geometryDraftHint.hidden = !this.geometryDraft;
+    if (this.entryDrawer) this.entryDrawer.hidden = false;
   }
 
   clearFeatureForm() {
@@ -932,12 +1099,15 @@ class TravelMapApp {
     this.notesInput.value = "";
     this.photoInput.value = "";
     this.draftPhotos = [];
+    if (this.geometryControl) this.geometryControl.hidden = true;
     this.renderDraftPhotosList();
   }
 
   startDrawMode(mode) {
+    const hadGeometryDraft = Boolean(this.geometryDraft);
     this.cancelDrawMode();
     this.selectedFeatureId = null;
+    if (hadGeometryDraft) this.renderMap(false);
     if (this.deleteSelectedBtn) this.deleteSelectedBtn.disabled = true;
     this.clearFeatureForm();
     if (this.entryDrawer) this.entryDrawer.hidden = true;
@@ -951,7 +1121,7 @@ class TravelMapApp {
     }
     if (this.drawBannerEl) this.drawBannerEl.hidden = false;
     if (mode === "place") {
-      if (this.drawHintEl) this.drawHintEl.textContent = "Klicke auf die Karte, um den Ort (Point) zu setzen.";
+      if (this.drawHintEl) this.drawHintEl.textContent = "Klicke auf die Karte, um die Location zu setzen.";
       if (this.finishStreetBtn) this.finishStreetBtn.hidden = true;
     } else {
       if (this.drawHintEl) {
@@ -966,6 +1136,13 @@ class TravelMapApp {
     this.draftPoints = [];
     this.draftMarker = null;
     this.draftPolyline = null;
+    this.geometryDraft = null;
+    this.geometryEditing = false;
+    this.geometryMarkers = [];
+    this.selectedPointIndex = null;
+    this.geometryPreview = null;
+    if (this.geometryToolbar) this.geometryToolbar.hidden = true;
+    if (this.geometryDraftHint) this.geometryDraftHint.hidden = true;
     this.drawModeButtons.forEach((btn) => btn.classList.remove("is-active"));
     if (this.finishStreetBtn) this.finishStreetBtn.hidden = true;
     if (this.drawBannerEl) this.drawBannerEl.hidden = true;
@@ -991,7 +1168,7 @@ class TravelMapApp {
       this.drawMode = null;
       this.drawModeButtons.forEach((btn) => btn.classList.remove("is-active"));
       if (this.drawBannerEl) this.drawBannerEl.hidden = true;
-      this.openDrawer("Neuer Ort");
+      this.openDrawer("Neue Location");
       this.titleInput?.focus();
     } else if (this.drawMode === "street") {
       this.draftPoints.push(coord);
@@ -1020,14 +1197,14 @@ class TravelMapApp {
 
   finishStreetDrawing() {
     if (this.draftPoints.length < 2) {
-      this.showToast("Bitte mindestens 2 Punkte für einen Straßenzug setzen.");
+      this.showToast("Bitte mindestens 2 Punkte für einen Track setzen.");
       return;
     }
     this.drawMode = null;
     this.drawModeButtons.forEach((btn) => btn.classList.remove("is-active"));
     if (this.finishStreetBtn) this.finishStreetBtn.hidden = true;
     if (this.drawBannerEl) this.drawBannerEl.hidden = true;
-    this.openDrawer("Neuer Straßenzug");
+    this.openDrawer("Neuer Track");
     this.titleInput?.focus();
   }
 
@@ -1060,11 +1237,9 @@ class TravelMapApp {
     }
     const id = slugifyProfileId(name) || `profile-${Date.now()}`;
     this.collection.profiles[name] = { id, color };
-    this.activeProfile = name;
     if (this.newProfileNameInput) this.newProfileNameInput.value = "";
     this.syncProfileControls();
-    this.renderMap();
-    this.closeProfilePicker();
+    this.setActiveProfile(name);
     this.showToast(`Profil „${name}“ hinzugefügt.`);
   }
 
@@ -1088,7 +1263,7 @@ class TravelMapApp {
 
     if (this.draftPoints.length > 0) {
       if (category === "street" && this.draftPoints.length < 2) {
-        this.showToast("Ein Straßenzug benötigt mindestens 2 Punkte auf der Karte.");
+        this.showToast("Ein Track benötigt mindestens 2 Punkte auf der Karte.");
         return;
       }
 
@@ -1130,7 +1305,10 @@ class TravelMapApp {
       this.showToast("Eintrag übernommen (noch nicht gepusht).");
     } else if (this.selectedFeatureId) {
       const existing = this.collection.features.find((f) => f.id === this.selectedFeatureId);
-      if (!existing) return;
+      if (!existing || !this.isFeatureOwnedByActiveProfile(existing)) {
+        this.showToast("Der Eintrag gehört nicht zum aktiven Profil oder ist nicht mehr vorhanden.");
+        return;
+      }
       const effectiveCategory = existing.geometry?.type === "LineString" ? "street" : "place";
       this.categorySelect.value = effectiveCategory;
       const updatedProps = {
@@ -1154,11 +1332,18 @@ class TravelMapApp {
         delete updatedProps.photos;
       }
       existing.properties = updatedProps;
+      if (this.geometryDraft) {
+        const coordinates = this.geometryDraft.type === "Point"
+          ? [...this.geometryDraft.points[0]]
+          : this.geometryDraft.points.map((point) => [...point]);
+        existing.geometry = { ...existing.geometry, coordinates };
+      }
+      this.cancelDrawMode();
       this.selectedFeatureId = null;
       if (this.entryDrawer) this.entryDrawer.hidden = true;
       this.showToast("Änderung übernommen (noch nicht gepusht).");
     } else {
-      this.showToast("Bitte zuerst einen Ort/Straßenzug einzeichnen oder auf der Karte auswählen.");
+      this.showToast("Bitte zuerst eine Location oder einen Track einzeichnen oder auf der Karte auswählen.");
       return;
     }
 
@@ -1168,7 +1353,13 @@ class TravelMapApp {
 
   deleteSelectedFeature() {
     if (!this.selectedFeatureId) return;
+    const feat = this.collection.features.find((f) => f.id === this.selectedFeatureId);
+    if (!feat || !this.isFeatureOwnedByActiveProfile(feat)) {
+      this.showToast("Der Eintrag gehört nicht zum aktiven Profil oder ist nicht mehr vorhanden.");
+      return;
+    }
     this.collection.features = this.collection.features.filter((f) => f.id !== this.selectedFeatureId);
+    this.cancelDrawMode();
     this.selectedFeatureId = null;
     if (this.deleteSelectedBtn) this.deleteSelectedBtn.disabled = true;
     this.clearFeatureForm();
@@ -1486,7 +1677,7 @@ class TravelMapApp {
       this.uploadChangesEl.appendChild(createElement(
         "p",
         "tmap-upload-changes__empty",
-        "Keine Änderungen an Orten oder Routen. Profiländerungen können trotzdem hochgeladen werden."
+        "Keine Änderungen an Locations oder Tracks. Profiländerungen können trotzdem hochgeladen werden."
       ));
       return;
     }
@@ -1500,8 +1691,8 @@ class TravelMapApp {
         const props = feat.properties || {};
         const item = createElement("li", "tmap-upload-change");
         const title = props.title || props.name || "Eintrag";
-        const type = feat.geometry?.type === "Point" ? "Ort" :
-          (feat.geometry?.type === "LineString" ? "Straßenzug / Route" : "Eintrag");
+        const type = feat.geometry?.type === "Point" ? "Location" :
+          (feat.geometry?.type === "LineString" ? "Track" : "Eintrag");
         const date = props.date || props.visitedAt || "";
         const formattedDate = /^\d{4}-\d{2}-\d{2}$/.test(date)
           ? date.split("-").reverse().join(".")
@@ -1532,8 +1723,8 @@ class TravelMapApp {
     const numberFormat = new Intl.NumberFormat("de-DE");
     const stats = [
       ["Einträge gesamt", features.length],
-      ["Orte (Marker)", places],
-      ["Straßenzüge / Routen", routes],
+      ["Locations", places],
+      ["Tracks", routes],
       ["Verknüpfte Fotos", photoCount]
     ];
 
@@ -1602,13 +1793,23 @@ class TravelMapApp {
     try {
       const client = this.createClient();
       const uploadedCollection = JSON.parse(JSON.stringify(this.collection));
-      const res = await client.pushGeoJson(
+      const serializedCollection = serializeCollection(
         uploadedCollection,
-        this.commitMsgInput?.value.trim() || "feat(travel): update visited locations and tracks"
+        this.uploadOriginalCollection,
+        this.uploadBaselineCollection
       );
+      const res = await client.pushGeoJson(
+        serializedCollection,
+        this.commitMsgInput?.value.trim() || "feat(travel): update visited locations and tracks",
+        this.uploadOriginalCollection
+      );
+      this.uploadOriginalCollection = serializedCollection;
+      this.uploadBaselineCollection = uploadedCollection;
       this.uploadBaselineFeatures = uploadedCollection.features;
       this.showToast(
-        res.commitSha
+        res.unchanged
+          ? "Keine Änderungen zum Hochladen vorhanden."
+          : res.commitSha
           ? `Erfolgreich hochgeladen (Commit ${res.commitSha.slice(0, 7)}).`
           : "Erfolgreich nach GitHub hochgeladen."
       );
@@ -1622,7 +1823,8 @@ class TravelMapApp {
   }
 
   exportGeoJsonFile() {
-    const blob = new Blob([JSON.stringify(this.collection, null, 2) + "\n"], {
+    const data = serializeCollection(this.collection, this.uploadOriginalCollection, this.uploadBaselineCollection);
+    const blob = new Blob([JSON.stringify(data, null, 2) + "\n"], {
       type: "application/geo+json;charset=utf-8"
     });
     const url = URL.createObjectURL(blob);
