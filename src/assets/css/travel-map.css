@@ -834,6 +834,24 @@ body.travel-map-fullscreen > main {
   font-size: 0.75rem;
 }
 
+.tmap-upload-change__discard {
+  align-self: flex-start;
+  min-height: 44px;
+  margin-top: 0.35rem;
+  padding: 0.3rem 0.55rem;
+  border: 1px solid #b91c1c;
+  border-radius: 6px;
+  background: transparent;
+  color: #b91c1c;
+  font: inherit;
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.tmap-upload-change__discard:hover {
+  background: #fee2e2;
+}
+
 .tmap-upload-profiles ul {
   display: grid;
   gap: 0.45rem;

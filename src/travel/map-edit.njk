@@ -187,8 +187,8 @@ pageStyles:
         </section>
         <section class="tmap-upload-changes" aria-labelledby="tmap-upload-changes-title">
           <h3 id="tmap-upload-changes-title">Ausstehende Änderungen</h3>
-          <p class="tmap-upload-changes__hint">Verglichen mit dem geladenen Stand bzw. dem letzten erfolgreichen Upload in dieser Sitzung, nicht mit späteren Änderungen auf GitHub.</p>
-          <div data-upload-changes></div>
+          <p class="tmap-upload-changes__hint">Verglichen mit dem geladenen Stand bzw. dem letzten erfolgreichen Upload in dieser Sitzung, nicht mit späteren Änderungen auf GitHub. Einzelne Änderungen können hier verworfen werden.</p>
+          <div data-upload-changes tabindex="-1" aria-labelledby="tmap-upload-changes-title"></div>
         </section>
         <section class="tmap-upload-profiles" aria-labelledby="tmap-upload-profiles-title">
           <h3 id="tmap-upload-profiles-title">Gesamtbestand nach Profil</h3>
@@ -275,7 +275,7 @@ pageStyles:
         </div>
         <div class="tmap-lightbox-actions">
           <span class="tmap-status tmap-status--inline" data-lightbox-caption></span>
-          <a class="tmap-pill tmap-pill--primary" href="/travel/" data-lightbox-blog-link>
+          <a class="tmap-pill tmap-pill--primary" href="/travel/" target="_blank" rel="noopener noreferrer" data-lightbox-blog-link>
             Zum Travelblog-Eintrag →
           </a>
         </div>

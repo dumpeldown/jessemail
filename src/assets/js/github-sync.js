@@ -874,17 +874,44 @@ export class GitHubMediaClient {
       const lines = post.body.split(/\r?\n/);
       let currentH1Text = '';
       let currentH1Anchor = '';
+      const headingIds = new Set();
+      let fence = '';
 
       for (const line of lines) {
-        const h1Match = line.match(/^#\s+(.+)$/);
+        const fenceMatch = line.match(/^ {0,3}(`{3,}|~{3,})(.*)$/);
+        if (fence) {
+          if (fenceMatch && fenceMatch[1][0] === fence[0] &&
+              fenceMatch[1].length >= fence.length && !fenceMatch[2].trim()) {
+            fence = '';
+          }
+          continue;
+        }
+        if (fenceMatch) {
+          fence = fenceMatch[1];
+          continue;
+        }
+        const h1Match = line.match(/^ {0,3}#\s+(.+)$/);
         if (h1Match) {
-          currentH1Text = h1Match[1].trim();
-          currentH1Anchor = slugifyHeading(currentH1Text);
+          currentH1Text = h1Match[1].replace(/\s+#+\s*$/, '').trim();
+          const slug = slugifyHeading(currentH1Text);
+          currentH1Anchor = slug;
+          let suffix = 2;
+          while (currentH1Anchor && headingIds.has(currentH1Anchor)) {
+            currentH1Anchor = `${slug}-${suffix++}`;
+          }
+          if (currentH1Anchor) headingIds.add(currentH1Anchor);
           continue;
         }
 
         if (tokenPattern.test(line)) {
-          const url = currentH1Anchor ? `${post.postUrl}#${currentH1Anchor}` : post.postUrl;
+          const plainHeading = currentH1Text && currentH1Anchor === slugifyHeading(currentH1Text) &&
+            !/[*_~`\[\]<>\\]|&(?:#\d+|#x[\da-f]+|[a-z][\da-z]+);/i.test(currentH1Text);
+          const textFragment = plainHeading
+            ? `:~:text=${encodeURIComponent(currentH1Text).replace(/-/g, '%2D')}`
+            : '';
+          const url = currentH1Anchor || textFragment
+            ? `${post.postUrl}#${currentH1Anchor}${textFragment}`
+            : post.postUrl;
           const label = currentH1Text ? `${post.postTitle} — ${currentH1Text}` : post.postTitle;
           if (!matches.some((m) => m.url === url)) {
             matches.push({
