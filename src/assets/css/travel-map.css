@@ -643,6 +643,108 @@ body.travel-map-fullscreen > main {
   color: #dc2626;
 }
 
+.tmap-upload-modal .tmap-modal__body {
+  gap: 1rem;
+}
+
+.tmap-upload-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.6rem;
+}
+
+.tmap-upload-stat {
+  min-width: 0;
+  padding: 0.75rem;
+  border: 1px solid var(--tmap-border-light);
+  border-radius: 8px;
+  background: var(--tmap-surface-alt);
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.tmap-upload-stat__label {
+  color: var(--tmap-muted-dark);
+  font-size: 0.76rem;
+}
+
+.tmap-upload-stat__count {
+  color: var(--tmap-text-dark);
+  font-size: 1.35rem;
+}
+
+.tmap-upload-destination,
+.tmap-upload-profiles {
+  padding: 0.85rem;
+  border: 1px solid var(--tmap-border-light);
+  border-radius: 8px;
+  background: var(--tmap-surface-alt);
+}
+
+.tmap-upload-destination h3,
+.tmap-upload-profiles h3 {
+  margin: 0 0 0.6rem;
+  color: var(--tmap-text-dark);
+  font-size: 0.88rem;
+}
+
+.tmap-upload-destination dl {
+  display: grid;
+  gap: 0.45rem;
+  margin: 0;
+}
+
+.tmap-upload-destination dl > div,
+.tmap-upload-profile {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.8rem;
+}
+
+.tmap-upload-destination dt,
+.tmap-upload-profile__name {
+  color: var(--tmap-muted-dark);
+  font-size: 0.8rem;
+}
+
+.tmap-upload-destination dd {
+  margin: 0;
+  color: var(--tmap-text-dark);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.tmap-upload-profiles ul {
+  display: grid;
+  gap: 0.45rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tmap-upload-profile {
+  padding-bottom: 0.4rem;
+  border-bottom: 1px solid var(--tmap-border-light);
+}
+
+.tmap-upload-profile:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.tmap-upload-profile__name {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.tmap-upload-profile__count {
+  color: var(--tmap-text-dark);
+  font-size: 0.8rem;
+}
+
 /* Full-screen profile picker for the map editor */
 .tmap-profile-picker-backdrop {
   position: fixed;
@@ -962,6 +1064,15 @@ body.travel-map-fullscreen > main {
 }
 
 @media (max-width: 560px) {
+  .tmap-upload-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .tmap-upload-destination,
+  .tmap-upload-profiles {
+    padding: 0.7rem;
+  }
+
   .tmap-profile-picker__header {
     margin-bottom: 1rem;
   }

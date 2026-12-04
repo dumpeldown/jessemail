@@ -67,6 +67,7 @@ class TravelMapApp {
     this.lbPhotos = [];
     this.lbIndex = 0;
     this._toastTimer = null;
+    this.isUploading = false;
 
     this.bindElements();
     this.loadSavedToken();
@@ -90,6 +91,14 @@ class TravelMapApp {
     this.ghBadgeEl = this.root.querySelector("[data-gh-badge]");
     this.pushBtn = this.root.querySelector("[data-gh-push]");
     this.exportBtn = this.root.querySelector("[data-export-geojson]");
+    this.uploadConfirmation = this.root.querySelector("[data-upload-confirmation]");
+    this.uploadStatsEl = this.root.querySelector("[data-upload-stats]");
+    this.uploadRepositoryEl = this.root.querySelector("[data-upload-repository]");
+    this.uploadBranchEl = this.root.querySelector("[data-upload-branch]");
+    this.uploadPathEl = this.root.querySelector("[data-upload-path]");
+    this.uploadProfileListEl = this.root.querySelector("[data-upload-profile-list]");
+    this.uploadCancelBtn = this.root.querySelector("[data-upload-cancel]");
+    this.confirmUploadBtn = this.root.querySelector("[data-confirm-upload]");
 
     // Floating draw banner & toast
     this.drawBannerEl = this.root.querySelector("[data-draw-banner]");
@@ -307,7 +316,17 @@ class TravelMapApp {
     this.deleteSelectedBtn?.addEventListener("click", () => this.deleteSelectedFeature());
 
     this.gpxFilesInput?.addEventListener("change", (e) => this.handleGpxFiles(e.target.files));
-    this.pushBtn?.addEventListener("click", () => this.pushToGitHub());
+    this.pushBtn?.addEventListener("click", () => this.openUploadConfirmation());
+    this.uploadCancelBtn?.addEventListener("click", () => {
+      if (this.uploadConfirmation) this.uploadConfirmation.hidden = true;
+    });
+    this.confirmUploadBtn?.addEventListener("click", () => {
+      if (this.uploadConfirmation) this.uploadConfirmation.hidden = true;
+      this.pushToGitHub();
+    });
+    this.uploadConfirmation?.addEventListener("click", (e) => {
+      if (e.target === this.uploadConfirmation) this.uploadConfirmation.hidden = true;
+    });
     this.exportBtn?.addEventListener("click", () => this.exportGeoJsonFile());
 
     // Photo picker modal
@@ -352,6 +371,8 @@ class TravelMapApp {
         this.closePhotoPicker();
       } else if (this.ghModal && !this.ghModal.hidden) {
         this.ghModal.hidden = true;
+      } else if (this.uploadConfirmation && !this.uploadConfirmation.hidden) {
+        this.uploadConfirmation.hidden = true;
       } else if (this.profilePicker && !this.profilePicker.hidden) {
         this.closeProfilePicker();
       } else if (this.entryDrawer && !this.entryDrawer.hidden) {
@@ -1403,15 +1424,86 @@ class TravelMapApp {
     this.closePhotoPicker();
   }
 
-  createClient() {
-    this.persistToken();
-    return new GitHubSyncClient({
+  getGitHubTarget() {
+    return {
       owner: this.ownerInput?.value.trim() || "dumpeldown",
       repo: this.repoInput?.value.trim() || "jessemail",
       branch: this.branchInput?.value.trim() || "main",
-      token: this.tokenInput?.value.trim() || "",
       path: REPO_GEOJSON_PATH
+    };
+  }
+
+  createClient() {
+    this.persistToken();
+    const target = this.getGitHubTarget();
+    return new GitHubSyncClient({
+      owner: target.owner,
+      repo: target.repo,
+      branch: target.branch,
+      token: this.tokenInput?.value.trim() || "",
+      path: target.path
     });
+  }
+
+  openUploadConfirmation() {
+    if (!this.uploadConfirmation || this.isUploading) return;
+    this.renderUploadSummary();
+    this.uploadConfirmation.hidden = false;
+  }
+
+  renderUploadSummary() {
+    const features = this.collection.features;
+    const places = features.filter((feat) => feat.geometry?.type === "Point").length;
+    const routes = features.filter((feat) => feat.geometry?.type === "LineString").length;
+    const photoCount = features.reduce((count, feat) => count + this.getFeaturePhotos(feat).length, 0);
+    const numberFormat = new Intl.NumberFormat("de-DE");
+    const stats = [
+      ["Einträge gesamt", features.length],
+      ["Orte (Marker)", places],
+      ["Straßenzüge / Routen", routes],
+      ["Verknüpfte Fotos", photoCount]
+    ];
+
+    if (this.uploadStatsEl) {
+      this.uploadStatsEl.textContent = "";
+      stats.forEach(([label, count]) => {
+        const item = createElement("div", "tmap-upload-stat");
+        item.append(
+          createElement("span", "tmap-upload-stat__label", label),
+          createElement("strong", "tmap-upload-stat__count", numberFormat.format(count))
+        );
+        this.uploadStatsEl.appendChild(item);
+      });
+    }
+
+    const target = this.getGitHubTarget();
+    if (this.uploadRepositoryEl) {
+      this.uploadRepositoryEl.textContent = `${target.owner}/${target.repo}`;
+    }
+    if (this.uploadBranchEl) this.uploadBranchEl.textContent = target.branch;
+    if (this.uploadPathEl) this.uploadPathEl.textContent = target.path;
+
+    if (this.uploadProfileListEl) {
+      const profileCounts = new Map(this.getProfileNames().map((name) => [name, 0]));
+      features.forEach((feat) => {
+        const name = this.resolveFeatureProfileName(feat);
+        profileCounts.set(name, (profileCounts.get(name) || 0) + 1);
+      });
+      this.uploadProfileListEl.textContent = "";
+
+      profileCounts.forEach((count, name) => {
+        const item = createElement("li", "tmap-upload-profile");
+        const label = createElement("span", "tmap-upload-profile__name");
+        const dot = createElement("span", "tmap-pill-dot");
+        dot.style.backgroundColor = this.getProfileColor(name);
+        label.append(dot, document.createTextNode(name));
+        item.append(
+          label,
+          createElement("strong", "tmap-upload-profile__count", `${numberFormat.format(count)} Einträge`)
+        );
+        this.uploadProfileListEl.appendChild(item);
+      });
+    }
   }
 
   async verifyGitHub() {
@@ -1427,6 +1519,7 @@ class TravelMapApp {
   }
 
   async pushToGitHub() {
+    if (this.isUploading) return;
     const token = this.tokenInput?.value.trim();
     if (!token) {
       if (this.ghModal) this.ghModal.hidden = false;
@@ -1434,7 +1527,10 @@ class TravelMapApp {
       this.tokenInput?.focus();
       return;
     }
-    this.showToast("Pushe nach GitHub...");
+    this.isUploading = true;
+    if (this.pushBtn) this.pushBtn.disabled = true;
+    if (this.confirmUploadBtn) this.confirmUploadBtn.disabled = true;
+    this.showToast("Lade nach GitHub hoch...");
     try {
       const client = this.createClient();
       const res = await client.pushGeoJson(
@@ -1443,11 +1539,15 @@ class TravelMapApp {
       );
       this.showToast(
         res.commitSha
-          ? `Erfolgreich gepusht (Commit ${res.commitSha.slice(0, 7)}).`
-          : "Erfolgreich nach GitHub gepusht."
+          ? `Erfolgreich hochgeladen (Commit ${res.commitSha.slice(0, 7)}).`
+          : "Erfolgreich nach GitHub hochgeladen."
       );
     } catch (err) {
-      this.showToast(`Push fehlgeschlagen: ${err.message}`);
+      this.showToast(`Upload fehlgeschlagen: ${err.message}`);
+    } finally {
+      this.isUploading = false;
+      if (this.pushBtn) this.pushBtn.disabled = false;
+      if (this.confirmUploadBtn) this.confirmUploadBtn.disabled = false;
     }
   }
 
