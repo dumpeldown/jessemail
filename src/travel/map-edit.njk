@@ -33,7 +33,7 @@ pageStyles:
       <button type="button" class="tmap-pill" data-open-gh-modal>
         <span data-gh-badge>GitHub</span>
       </button>
-      <button type="button" class="tmap-pill tmap-pill--primary" data-gh-push>Pushen</button>
+      <button type="button" class="tmap-pill tmap-pill--primary" data-gh-push>Hochladen</button>
       <button type="button" class="tmap-pill tmap-pill--ghost" data-export-geojson title="Als GeoJSON herunterladen">Export</button>
     </div>
   </div>
@@ -159,6 +159,33 @@ pageStyles:
         <button type="button" class="tmap-pill tmap-pill--primary" data-close-gh-modal>Fertig</button>
       </div>
     </div>
+  </div>
+
+  <div class="tmap-modal-backdrop" data-upload-confirmation hidden role="dialog" aria-modal="true" aria-labelledby="tmap-upload-title">
+    <section class="tmap-modal tmap-modal--wide tmap-upload-modal">
+      <header class="tmap-modal__header">
+        <h2 id="tmap-upload-title" class="tmap-modal__title">Upload bestätigen</h2>
+      </header>
+      <div class="tmap-modal__body">
+        <div class="tmap-upload-stats" data-upload-stats></div>
+        <section class="tmap-upload-destination" aria-labelledby="tmap-upload-destination-title">
+          <h3 id="tmap-upload-destination-title">Upload-Ziel</h3>
+          <dl>
+            <div><dt>Repository</dt><dd><code data-upload-repository></code></dd></div>
+            <div><dt>Branch</dt><dd><code data-upload-branch></code></dd></div>
+            <div><dt>Pfad</dt><dd><code data-upload-path></code></dd></div>
+          </dl>
+        </section>
+        <section class="tmap-upload-profiles" aria-labelledby="tmap-upload-profiles-title">
+          <h3 id="tmap-upload-profiles-title">Verteilung nach Profil</h3>
+          <ul data-upload-profile-list></ul>
+        </section>
+      </div>
+      <footer class="tmap-modal__footer">
+        <button type="button" class="tmap-pill tmap-pill--ghost" data-upload-cancel>Abbrechen</button>
+        <button type="button" class="tmap-pill tmap-pill--primary" data-confirm-upload>Jetzt hochladen</button>
+      </footer>
+    </section>
   </div>
 
   <div id="profile-picker-overlay" class="tmap-profile-picker-backdrop" data-profile-picker hidden role="dialog" aria-modal="true" aria-labelledby="tmap-profile-picker-title">
