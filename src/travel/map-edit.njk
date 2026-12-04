@@ -1,259 +1,309 @@
 ---
-layout: layouts/base.njk
-title: Reisekarte bearbeiten
-description: Orte, Straßenzüge und GPX-Tracks einzeichnen und nach GitHub synchronisieren.
-bodyClass: travel-map-fullscreen
-permalink: /travel/map/edit/index.html
-tags: []
-pageStyles:
-  - /assets/css/travel-map.css
+layout: base.njk
+title: Travel Map Editor – Jesse Mail
+description: Orte, Straßenzüge und verknüpfte Fotos auf der Travel Map bearbeiten und in GitHub speichern.
 ---
 
-<div class="tmap-shell" data-travel-map-root data-map-mode="edit">
-  <div class="tmap-topbar" role="region" aria-label="Editor-Werkzeugleiste">
-    <div class="tmap-topbar__left">
-      <a href="/travel/map/" class="tmap-pill tmap-pill--ghost">← Karte</a>
-      <h1 class="tmap-topbar__title">Editor</h1>
-      <div class="tmap-inline-control">
-        <label for="tmap-active-profile" class="tmap-sr-only">Aktives Profil</label>
-        <select id="tmap-active-profile" class="tmap-pill-select" data-active-profile title="Aktives Profil"></select>
-        <button type="button" class="tmap-pill" data-open-profile-modal title="Neues Profil anlegen">+ Profil</button>
-      </div>
-    </div>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+<link rel="stylesheet" href="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.css" crossorigin="" />
+<link rel="stylesheet" href="/assets/css/travel-map.css" />
 
-    <div class="tmap-topbar__right">
-      <button type="button" class="tmap-pill" data-draw-mode="place">+ Ort</button>
-      <button type="button" class="tmap-pill" data-draw-mode="street">+ Straßenzug</button>
-      <label class="tmap-pill tmap-file-pill" title="GPX-Track importieren">
-        <span>GPX</span>
-        <input type="file" accept=".gpx,application/gpx+xml,application/xml,text/xml" multiple hidden data-gpx-files />
-      </label>
+<section class="tmap-page tmap-admin" data-tmap-admin>
+  <header class="tmap-header">
+    <div>
+      <p class="tmap-eyebrow">Travel Journal · Editor</p>
+      <h1>Travel Map bearbeiten</h1>
+      <p class="tmap-subtitle">
+        Orte und Straßenzüge einzeichnen, GPX-Dateien importieren, Fotos verknüpfen und nach GitHub hochladen.
+      </p>
+    </div>
+    <div class="tmap-actions">
+      <a class="tmap-pill tmap-pill--ghost" href="/travel/map/">Öffentliche Karte</a>
+      <button type="button" class="tmap-pill tmap-pill--ghost" data-open-profile-picker title="Aktives Profil wechseln oder anlegen">
+        Profil: <strong data-active-profile-label>Anonym</strong>
+      </button>
       <button type="button" class="tmap-pill" data-open-gh-modal>
         <span data-gh-badge>GitHub</span>
       </button>
-      <button type="button" class="tmap-pill tmap-pill--primary" data-gh-push>Pushen</button>
+      <button type="button" class="tmap-pill tmap-pill--primary" data-gh-push>Hochladen</button>
       <button type="button" class="tmap-pill tmap-pill--ghost" data-export-geojson title="Als GeoJSON herunterladen">Export</button>
+    </div>
+  </header>
+
+  <div class="tmap-status" role="status" aria-live="polite" data-tmap-status>
+    Lade Travel-Map-Daten…
+  </div>
+
+  <div class="tmap-admin-toolbar">
+    <div class="tmap-tool-group">
+      <button type="button" class="tmap-btn tmap-btn--small" data-mode="select">Auswählen / Verschieben</button>
+      <button type="button" class="tmap-btn tmap-btn--small" data-mode="marker">+ Ort setzen</button>
+      <button type="button" class="tmap-btn tmap-btn--small" data-mode="polyline">+ Straßenzug zeichnen</button>
+      <button type="button" class="tmap-btn tmap-btn--small" data-mode="photo-marker">📷 Foto-Marker setzen</button>
+      <label class="tmap-btn tmap-btn--small tmap-btn--file">
+        GPX Import
+        <input type="file" accept=".gpx,application/gpx+xml,application/xml,text/xml" multiple data-gpx-input hidden />
+      </label>
+    </div>
+    <div class="tmap-tool-group">
+      <label class="tmap-toggle" title="Wenn aktiv, werden Einträge anderer Profile oder anonymer Einträge in der Bearbeitungsansicht ausgeblendet">
+        <input type="checkbox" data-own-only-toggle checked />
+        <span>Nur mein Profil anzeigen</span>
+      </label>
+      <button type="button" class="tmap-btn tmap-btn--small tmap-btn--danger" data-delete-selected disabled>Auswahl löschen</button>
     </div>
   </div>
 
-  <div class="tmap-stage">
-    <div id="travel-map-canvas" class="tmap-canvas-full" role="region" aria-label="Interaktive Reisekarte"></div>
-
-    <!-- Compact floating hint while drawing -->
-    <div class="tmap-floating-hint" data-draw-banner hidden>
-      <span data-draw-hint>Klicke auf die Karte...</span>
-      <button type="button" class="tmap-pill tmap-pill--primary" data-finish-street hidden>Abschließen</button>
-      <button type="button" class="tmap-pill tmap-pill--ghost" data-draw-cancel>Abbrechen</button>
+  <div class="tmap-layout tmap-layout--admin">
+    <div class="tmap-map-wrap">
+      <div id="travel-map" class="tmap-map" aria-label="Interaktive Karte zum Bearbeiten von Orten und Straßenzügen"></div>
     </div>
 
-    <!-- Compact floating status toast -->
-    <div class="tmap-toast" data-toast hidden role="status" aria-live="polite"></div>
+    <aside class="tmap-sidebar tmap-sidebar--admin">
+      <div class="tmap-panel" data-editor-panel>
+        <h2 data-editor-title>Eintrag bearbeiten</h2>
+        <p class="tmap-help" data-editor-empty>
+          Klicke auf einen Ort oder Straßenzug auf der Karte, zeichne einen neuen Eintrag oder importiere eine GPX-Datei.
+        </p>
 
-    <!-- Slide-over Entry Drawer (shown only when creating/editing a feature) -->
-    <aside class="tmap-drawer" data-entry-drawer hidden aria-label="Eintrag bearbeiten">
-      <div class="tmap-drawer__header">
-        <h2 class="tmap-drawer__title" data-drawer-title>Eintrag bearbeiten</h2>
-        <button type="button" class="tmap-pill tmap-pill--ghost" data-close-drawer aria-label="Schließen">✕</button>
-      </div>
+        <form class="tmap-form" data-feature-form hidden>
+          <label class="tmap-field">
+            <span>Name / Titel *</span>
+            <input type="text" name="name" required maxlength="140" placeholder="z. B. Aartal-Radweg oder Café am Markt" />
+          </label>
 
-      <div class="tmap-drawer__body">
-        <div class="tmap-field">
-          <label for="tmap-feature-title" class="tmap-label">Titel</label>
-          <input id="tmap-feature-title" type="text" class="tmap-input" placeholder="Ort oder Straßenzug benennen" data-feature-title />
-        </div>
-
-        <div class="tmap-inline-grid">
-          <div class="tmap-field tmap-field--grow">
-            <label for="tmap-feature-category" class="tmap-label">Kategorie</label>
-            <select id="tmap-feature-category" class="tmap-select tmap-select--full" data-feature-category>
-              <option value="place">Ort (Point)</option>
-              <option value="street">Straßenzug (LineString)</option>
+          <label class="tmap-field">
+            <span>Kategorie</span>
+            <select name="category">
+              <option value="place">Ort (Marker)</option>
+              <option value="street">Straßenzug / Route</option>
             </select>
+          </label>
+
+          <div class="tmap-field-row">
+            <label class="tmap-field">
+              <span>Profil</span>
+              <select name="profileName" data-feature-profile-select></select>
+            </label>
+
+            <label class="tmap-field">
+              <span>Track-/Marker-Farbe</span>
+              <input type="color" name="profileColor" value="#0284c7" data-feature-profile-color />
+            </label>
           </div>
+
+          <label class="tmap-field">
+            <span>Datum</span>
+            <input type="date" name="visitedAt" />
+          </label>
+
+          <label class="tmap-field">
+            <span>Notizen</span>
+            <textarea name="notes" rows="3" maxlength="1000" placeholder="Kurze Notiz oder Besonderheit…"></textarea>
+          </label>
+
           <div class="tmap-field">
-            <label for="tmap-feature-date" class="tmap-label">Datum</label>
-            <input id="tmap-feature-date" type="date" class="tmap-input" data-feature-date />
+            <div class="tmap-field-header">
+              <span>Verknüpfte Fotos (aus jessemail)</span>
+              <button type="button" class="tmap-btn tmap-btn--small" data-open-photo-picker>+ Fotos wählen</button>
+            </div>
+            <div class="tmap-linked-photos" data-linked-photos-list></div>
           </div>
-        </div>
 
-        <div class="tmap-field">
-          <label for="tmap-feature-notes" class="tmap-label">Notizen</label>
-          <textarea id="tmap-feature-notes" rows="2" class="tmap-textarea" placeholder="Kurze Beschreibung..." data-feature-notes></textarea>
-        </div>
-
-        <div class="tmap-field">
-          <div class="tmap-inline-between">
-            <span class="tmap-label">Verknüpfte Fotos (<span data-feature-photo-count>0</span>)</span>
-            <button type="button" class="tmap-pill" data-open-photo-picker>+ Fotos wählen</button>
+          <div class="tmap-form-actions">
+            <button type="submit" class="tmap-btn tmap-btn--primary">Übernehmen</button>
+            <button type="button" class="tmap-btn tmap-btn--ghost" data-cancel-edit>Abbrechen</button>
           </div>
-          <div class="tmap-photo-list" data-feature-photos-list>
-            <p class="tmap-card__hint">Noch keine Fotos verknüpft.</p>
-          </div>
-        </div>
-
-        <div class="tmap-field">
-          <label for="tmap-feature-photo" class="tmap-label">Foto-URL (optional, manuell)</label>
-          <input id="tmap-feature-photo" type="url" class="tmap-input" placeholder="https://..." data-feature-photo />
-        </div>
+        </form>
       </div>
 
-      <div class="tmap-drawer__footer">
-        <button type="button" class="tmap-pill tmap-pill--danger" data-delete-selected disabled>Löschen</button>
-        <button type="button" class="tmap-pill tmap-pill--primary" data-save-feature>Übernehmen</button>
+      <div class="tmap-panel">
+        <div class="tmap-panel-head">
+          <h2>Einträge (<span data-admin-count>0</span>)</h2>
+          <input type="search" class="tmap-search" placeholder="Filtern…" data-admin-filter />
+        </div>
+        <ul class="tmap-feature-list" data-admin-list></ul>
       </div>
     </aside>
   </div>
+</section>
 
-  <!-- GitHub Sync & GPX Settings Modal -->
-  <div class="tmap-modal-backdrop" data-gh-modal hidden role="dialog" aria-modal="true" aria-labelledby="tmap-gh-title">
-    <div class="tmap-modal">
-      <div class="tmap-modal__header">
-        <h2 id="tmap-gh-title" class="tmap-modal__title">GitHub-Verbindung &amp; Sync</h2>
-        <button type="button" class="tmap-pill tmap-pill--ghost" data-close-gh-modal aria-label="Schließen">✕</button>
+<!-- Netflix-Style Profil-Picker / Profil-Anlage -->
+<div class="tmap-modal-backdrop" data-profile-modal hidden>
+  <div class="tmap-modal tmap-modal--picker" role="dialog" aria-modal="true" aria-labelledby="tmap-profile-modal-title">
+    <div class="tmap-modal-head">
+      <div>
+        <p class="tmap-eyebrow">Wer bearbeitet gerade?</p>
+        <h2 id="tmap-profile-modal-title">Profil auswählen</h2>
       </div>
-      <div class="tmap-modal__body">
-        <p class="tmap-card__hint">
-          Token wird standardmäßig nur für diese Tab-Sitzung (<code>sessionStorage</code>) gehalten. Benötigt Zugriff auf <code>dumpeldown/jessemail</code> (Contents: Read &amp; Write).
-        </p>
-        <div class="tmap-inline-grid">
-          <div class="tmap-field tmap-field--grow">
-            <label for="tmap-gh-owner" class="tmap-label">Owner</label>
-            <input id="tmap-gh-owner" type="text" class="tmap-input" value="dumpeldown" data-gh-owner />
-          </div>
-          <div class="tmap-field tmap-field--grow">
-            <label for="tmap-gh-repo" class="tmap-label">Repository</label>
-            <input id="tmap-gh-repo" type="text" class="tmap-input" value="jessemail" data-gh-repo />
-          </div>
-          <div class="tmap-field">
-            <label for="tmap-gh-branch" class="tmap-label">Branch</label>
-            <input id="tmap-gh-branch" type="text" class="tmap-input" value="main" data-gh-branch />
-          </div>
-        </div>
-        <div class="tmap-field">
-          <label for="tmap-gh-token" class="tmap-label">GitHub Personal Access Token</label>
-          <input id="tmap-gh-token" type="password" class="tmap-input" placeholder="github_pat_..." autocomplete="off" data-gh-token />
-        </div>
-        <label class="tmap-checkbox">
-          <input type="checkbox" data-gh-remember />
-          <span>Token lokal im Browser speichern (<code>localStorage</code>)</span>
+      <button type="button" class="tmap-modal-close" data-close-profile-modal aria-label="Schließen">×</button>
+    </div>
+
+    <p class="tmap-help">
+      Wähle dein Profil aus, um deine eigenen Routen und Orte zu bearbeiten. Beim Speichern in der GeoJSON wird dein Profil mitgespeichert.
+    </p>
+
+    <div class="tmap-profile-grid" data-profile-picker-grid></div>
+
+    <div class="tmap-profile-create">
+      <h3>Neues Profil anlegen</h3>
+      <form class="tmap-form tmap-form--inline" data-create-profile-form>
+        <label class="tmap-field">
+          <span>Profilname *</span>
+          <input type="text" name="newProfileName" required maxlength="60" placeholder="z. B. Jurek, Jesse, Mama…" />
         </label>
         <div class="tmap-field">
-          <label for="tmap-gpx-tolerance" class="tmap-label">GPX-Vereinfachung (Douglas-Peucker)</label>
-          <select id="tmap-gpx-tolerance" class="tmap-select tmap-select--full" data-gpx-tolerance>
-            <option value="0.00001">Exakt (~1,1 m)</option>
-            <option value="0.00005" selected>Standard (~5,5 m)</option>
-            <option value="0.0002">Kompakt (~22 m)</option>
-          </select>
-        </div>
-        <div class="tmap-field">
-          <label for="tmap-commit-msg" class="tmap-label">Commit-Nachricht</label>
-          <input id="tmap-commit-msg" type="text" class="tmap-input" value="feat(travel): update visited locations and tracks" data-commit-msg />
-        </div>
-        <p class="tmap-status" data-gh-status aria-live="polite">Nicht verbunden (lokaler Entwurf möglich).</p>
-      </div>
-      <div class="tmap-modal__footer">
-        <button type="button" class="tmap-pill tmap-pill--danger" data-gh-clear>Token löschen</button>
-        <button type="button" class="tmap-pill" data-gh-verify>Prüfen</button>
-        <button type="button" class="tmap-pill tmap-pill--primary" data-close-gh-modal>Fertig</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- New Profile Modal -->
-  <div class="tmap-modal-backdrop" data-profile-modal hidden role="dialog" aria-modal="true" aria-labelledby="tmap-profile-title">
-    <div class="tmap-modal">
-      <div class="tmap-modal__header">
-        <h2 id="tmap-profile-title" class="tmap-modal__title">Neues Profil anlegen</h2>
-        <button type="button" class="tmap-pill tmap-pill--ghost" data-close-profile-modal aria-label="Schließen">✕</button>
-      </div>
-      <div class="tmap-modal__body">
-        <div class="tmap-inline-grid">
-          <div class="tmap-field tmap-field--grow">
-            <label for="tmap-new-profile-name" class="tmap-label">Profilname</label>
-            <input id="tmap-new-profile-name" type="text" class="tmap-input" placeholder="z. B. Familie" data-new-profile-name />
-          </div>
-          <div class="tmap-field">
-            <label for="tmap-new-profile-color" class="tmap-label">Farbe</label>
-            <input id="tmap-new-profile-color" type="color" class="tmap-color" value="#2563eb" data-new-profile-color />
+          <span>Track-Farbe</span>
+          <div class="tmap-color-row">
+            <div class="tmap-color-swatches" data-color-swatches></div>
+            <input type="color" name="newProfileColor" value="#f97316" aria-label="Eigene Farbe wählen" data-new-profile-color />
           </div>
         </div>
-      </div>
-      <div class="tmap-modal__footer">
-        <button type="button" class="tmap-pill tmap-pill--ghost" data-close-profile-modal>Abbrechen</button>
-        <button type="button" class="tmap-pill tmap-pill--primary" data-add-profile>Profil hinzufügen</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Photo Picker & Travelblog h1 Link Modal -->
-  <div class="tmap-modal-backdrop" data-photo-picker-modal hidden role="dialog" aria-modal="true" aria-labelledby="tmap-picker-title">
-    <div class="tmap-modal tmap-modal--wide">
-      <div class="tmap-modal__header">
-        <h2 id="tmap-picker-title" class="tmap-modal__title">Fotos auswählen &amp; Travelblog-Link zuordnen</h2>
-        <button type="button" class="tmap-pill tmap-pill--ghost" data-picker-close aria-label="Schließen">✕</button>
-      </div>
-      <div class="tmap-modal__body">
-        <div class="tmap-inline-grid">
-          <input type="search" class="tmap-input tmap-field--grow" placeholder="Dateiname filtern (z. B. 78529, WhatsApp, PXL)..." data-picker-search />
-          <button type="button" class="tmap-pill" data-picker-reload>Neu laden</button>
+        <div class="tmap-form-actions">
+          <button type="submit" class="tmap-btn tmap-btn--primary">Profil erstellen &amp; wählen</button>
         </div>
-        <p class="tmap-status" data-picker-status aria-live="polite"></p>
-        <div class="tmap-picker-grid" data-picker-grid></div>
-        <div class="tmap-field">
-          <label for="tmap-picker-blog-select" class="tmap-label">Zugehöriger Travelblog-Eintrag (automatisch per # h1 oberhalb des Bildes ermittelt)</label>
-          <select id="tmap-picker-blog-select" class="tmap-select tmap-select--full" data-picker-blog-select>
-            <option value="/travel/">Standard: /travel/</option>
-          </select>
-        </div>
-        <div class="tmap-field">
-          <label for="tmap-picker-blog-custom" class="tmap-label">Blog-URL (optional manuell anpassen)</label>
-          <input id="tmap-picker-blog-custom" type="text" class="tmap-input" placeholder="/travel/..." data-picker-blog-custom />
-        </div>
-      </div>
-      <div class="tmap-modal__footer">
-        <button type="button" class="tmap-pill tmap-pill--ghost" data-picker-cancel>Abbrechen</button>
-        <button type="button" class="tmap-pill tmap-pill--primary" data-picker-apply>Auswahl übernehmen</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Enlarged Photo Lightbox Modal -->
-  <div class="tmap-modal-backdrop" data-lightbox-modal hidden role="dialog" aria-modal="true" aria-labelledby="tmap-lightbox-title">
-    <div class="tmap-modal tmap-modal--wide">
-      <div class="tmap-modal__header">
-        <span id="tmap-lightbox-title" class="tmap-modal__title" data-lightbox-title>Fotoansicht</span>
-        <button type="button" class="tmap-pill tmap-pill--ghost" data-lightbox-close>Schließen</button>
-      </div>
-      <div class="tmap-lightbox-body">
-        <div class="tmap-lightbox-stage">
-          <img alt="" data-lightbox-img />
-        </div>
-        <div class="tmap-lightbox-nav" data-lightbox-nav>
-          <button type="button" class="tmap-pill" data-lightbox-prev>← Vorheriges</button>
-          <span class="tmap-status tmap-status--inline" data-lightbox-counter></span>
-          <button type="button" class="tmap-pill" data-lightbox-next>Nächstes →</button>
-        </div>
-        <div class="tmap-lightbox-actions">
-          <span class="tmap-status tmap-status--inline" data-lightbox-caption></span>
-          <a class="tmap-pill tmap-pill--primary" href="/travel/" data-lightbox-blog-link>
-            Zum Travelblog-Eintrag →
-          </a>
-        </div>
-      </div>
+      </form>
     </div>
   </div>
 </div>
 
-<link
-  rel="stylesheet"
-  href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
-  integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
-  crossorigin=""
-/>
-<script
-  src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
-  integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
-  crossorigin=""
-  defer
-></script>
+<!-- Modal: GitHub Verbindung (GeoJSON + Foto-Repo) -->
+<div class="tmap-modal-backdrop" data-gh-modal hidden>
+  <div class="tmap-modal" role="dialog" aria-modal="true" aria-labelledby="tmap-gh-modal-title">
+    <div class="tmap-modal-head">
+      <h2 id="tmap-gh-modal-title">GitHub-Verbindung</h2>
+      <button type="button" class="tmap-modal-close" data-close-gh-modal aria-label="Schließen">×</button>
+    </div>
+
+    <form class="tmap-form" data-gh-form>
+      <p class="tmap-help">
+        Benötigt ein Fine-Grained Personal Access Token mit <strong>Contents: Read and write</strong> für das Ziel-Repository.
+      </p>
+
+      <div class="tmap-field-row">
+        <label class="tmap-field">
+          <span>Owner</span>
+          <input type="text" name="owner" required placeholder="z. B. dumpeldown" />
+        </label>
+        <label class="tmap-field">
+          <span>Repository</span>
+          <input type="text" name="repo" required placeholder="z. B. jessemail" />
+        </label>
+      </div>
+
+      <div class="tmap-field-row">
+        <label class="tmap-field">
+          <span>Branch</span>
+          <input type="text" name="branch" required placeholder="main" />
+        </label>
+        <label class="tmap-field">
+          <span>GeoJSON-Pfad</span>
+          <input type="text" name="path" required placeholder="src/assets/data/visited.geojson" />
+        </label>
+      </div>
+
+      <label class="tmap-field">
+        <span>GitHub Personal Access Token (PAT)</span>
+        <input type="password" name="token" autocomplete="off" placeholder="github_pat_… (leer lassen, falls bereits gespeichert)" />
+      </label>
+
+      <hr class="tmap-divider" />
+      <h3 class="tmap-subheading">Foto-Repository (optional, für Bildverknüpfung)</h3>
+      <p class="tmap-help">
+        Lädt Bilder aus dem Medien-Repo (z. B. <code>dumpeldown/jessemail</code>) und verknüpft passende Travel-Blog-Einträge.
+      </p>
+
+      <div class="tmap-field-row">
+        <label class="tmap-field">
+          <span>Foto-Owner</span>
+          <input type="text" name="mediaOwner" placeholder="dumpeldown" />
+        </label>
+        <label class="tmap-field">
+          <span>Foto-Repo</span>
+          <input type="text" name="mediaRepo" placeholder="jessemail" />
+        </label>
+      </div>
+
+      <div class="tmap-field-row">
+        <label class="tmap-field">
+          <span>Foto-Branch</span>
+          <input type="text" name="mediaBranch" placeholder="main" />
+        </label>
+        <label class="tmap-field">
+          <span>Foto-Ordnerpfad</span>
+          <input type="text" name="mediaFolder" placeholder="src/assets/img/uploads" />
+        </label>
+      </div>
+
+      <div class="tmap-field-row">
+        <label class="tmap-field">
+          <span>Öffentliche Bild-Basis-URL</span>
+          <input type="url" name="mediaPublicBaseUrl" placeholder="https://jessemail.de/assets/img/uploads" />
+        </label>
+        <label class="tmap-field">
+          <span>Foto-Repo PAT (optional)</span>
+          <input type="password" name="mediaToken" autocomplete="off" placeholder="github_pat_… (nur nötig bei Rate-Limit/privat)" />
+        </label>
+      </div>
+
+      <label class="tmap-toggle">
+        <input type="checkbox" name="persist" />
+        <span>Verbindung &amp; Token im Browser speichern (90 Tage)</span>
+      </label>
+
+      <div class="tmap-form-actions">
+        <button type="submit" class="tmap-btn tmap-btn--primary">Verbinden &amp; laden</button>
+        <button type="button" class="tmap-btn tmap-btn--danger" data-gh-clear>Token löschen</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Modal: Upload-Bestätigung -->
+<div class="tmap-modal-backdrop" data-upload-confirm-modal hidden>
+  <div class="tmap-modal" role="dialog" aria-modal="true" aria-labelledby="tmap-upload-confirm-title">
+    <div class="tmap-modal-head">
+      <h2 id="tmap-upload-confirm-title">Hochladen bestätigen</h2>
+      <button type="button" class="tmap-modal-close" data-close-upload-confirm aria-label="Schließen">×</button>
+    </div>
+
+    <p class="tmap-help">
+      Bitte prüfe die Zusammenfassung der Daten, die nach GitHub hochgeladen werden:
+    </p>
+
+    <div class="tmap-upload-summary" data-upload-confirm-summary></div>
+
+    <div class="tmap-form-actions">
+      <button type="button" class="tmap-btn tmap-btn--primary" data-confirm-upload-btn>Jetzt hochladen</button>
+      <button type="button" class="tmap-btn tmap-btn--ghost" data-cancel-upload-btn>Abbrechen</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: Foto-Picker aus Medien-Repo -->
+<div class="tmap-modal-backdrop" data-photo-picker-modal hidden>
+  <div class="tmap-modal tmap-modal--wide" role="dialog" aria-modal="true" aria-labelledby="tmap-photo-picker-title">
+    <div class="tmap-modal-head">
+      <h2 id="tmap-photo-picker-title">Fotos aus Repository auswählen</h2>
+      <button type="button" class="tmap-modal-close" data-close-photo-picker aria-label="Schließen">×</button>
+    </div>
+
+    <div class="tmap-picker-toolbar">
+      <input type="search" class="tmap-search" placeholder="Dateiname suchen (z. B. 78529, PXL, WhatsApp)…" data-photo-search />
+      <button type="button" class="tmap-btn tmap-btn--small" data-refresh-photos>Neu laden</button>
+    </div>
+
+    <div class="tmap-help" data-photo-picker-status>Wähle ein oder mehrere Fotos aus.</div>
+
+    <div class="tmap-photo-grid" data-photo-grid></div>
+
+    <div class="tmap-form-actions">
+      <button type="button" class="tmap-btn tmap-btn--primary" data-apply-selected-photos>Auswahl übernehmen</button>
+      <button type="button" class="tmap-btn tmap-btn--ghost" data-cancel-photo-picker>Abbrechen</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<script src="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.js" crossorigin=""></script>
 <script type="module" src="/assets/js/travel-map.js"></script>
