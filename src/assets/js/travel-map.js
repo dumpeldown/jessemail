@@ -418,7 +418,10 @@ class TravelMapApp {
     if (this.uploadOriginalCollection) {
       this.uploadBaselineCollection = JSON.parse(JSON.stringify(this.collection));
       this.uploadBaselineFeatures = this.uploadBaselineCollection.features;
+    } else if (this.isEditMode) {
+      this.showToast("Die Daten konnten nicht geladen werden. Bitte die Seite neu laden.");
     }
+    this.updateUploadAvailability();
     this.renderMap();
     if (this.isEditMode && this.profilePicker) {
       this.profilePicker.hidden = false;
@@ -488,6 +491,7 @@ class TravelMapApp {
     this.updateActiveProfileButton();
     this.renderProfilePicker();
     this.renderProfileFilterPills();
+    this.updateUploadAvailability();
   }
 
   updateActiveProfileButton() {
@@ -572,6 +576,7 @@ class TravelMapApp {
       feat.properties = { ...feat.properties, color, profileColor: color };
     });
     this.updateActiveProfileButton();
+    this.updateUploadAvailability();
     this.renderMap();
   }
 
@@ -1637,9 +1642,32 @@ class TravelMapApp {
   }
 
   openUploadConfirmation() {
-    if (!this.uploadConfirmation || this.isUploading) return;
+    this.updateUploadAvailability();
+    if (!this.uploadConfirmation || this.pushBtn?.disabled) return;
     this.renderUploadSummary();
     this.uploadConfirmation.hidden = false;
+  }
+
+  updateUploadAvailability() {
+    if (!this.pushBtn && !this.confirmUploadBtn) return;
+    const hasBaseline = Boolean(this.uploadOriginalCollection && this.uploadBaselineCollection);
+    const hasChanges = hasBaseline && JSON.stringify(serializeCollection(
+      this.collection,
+      this.uploadOriginalCollection,
+      this.uploadBaselineCollection
+    )) !== JSON.stringify(this.uploadOriginalCollection);
+    const disabled = this.isUploading || !hasChanges;
+    const title = this.isUploading ? "Upload läuft" :
+      (!hasBaseline ? "Daten konnten nicht geladen werden – bitte Seite neu laden" :
+        (hasChanges ? "Änderungen hochladen" : "Keine Änderungen zum Hochladen"));
+    if (this.pushBtn) {
+      this.pushBtn.disabled = disabled;
+      this.pushBtn.title = title;
+    }
+    if (this.confirmUploadBtn) {
+      this.confirmUploadBtn.disabled = disabled;
+      this.confirmUploadBtn.title = title;
+    }
   }
 
   getPendingFeatureChanges() {
@@ -1722,7 +1750,7 @@ class TravelMapApp {
     const photoCount = features.reduce((count, feat) => count + this.getFeaturePhotos(feat).length, 0);
     const numberFormat = new Intl.NumberFormat("de-DE");
     const stats = [
-      ["Einträge gesamt", features.length],
+      ["Einträge im Bestand", features.length],
       ["Locations", places],
       ["Tracks", routes],
       ["Verknüpfte Fotos", photoCount]
@@ -1787,8 +1815,7 @@ class TravelMapApp {
       return;
     }
     this.isUploading = true;
-    if (this.pushBtn) this.pushBtn.disabled = true;
-    if (this.confirmUploadBtn) this.confirmUploadBtn.disabled = true;
+    this.updateUploadAvailability();
     this.showToast("Lade nach GitHub hoch...");
     try {
       const client = this.createClient();
@@ -1817,8 +1844,7 @@ class TravelMapApp {
       this.showToast(`Upload fehlgeschlagen: ${err.message}`);
     } finally {
       this.isUploading = false;
-      if (this.pushBtn) this.pushBtn.disabled = false;
-      if (this.confirmUploadBtn) this.confirmUploadBtn.disabled = false;
+      this.updateUploadAvailability();
     }
   }
 
