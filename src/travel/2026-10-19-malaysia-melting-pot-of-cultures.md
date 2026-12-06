@@ -47,7 +47,7 @@ Mittags indisch vegetarisch, Abends Malatang.
 
 # 2.12.2026 - Jingle Bells
 
-Mach Tamil kommt Mariah Carey
+Nach Tamil kommt Mariah Carey.
 
 # 1.12.2026 - CHECKMATE
 
