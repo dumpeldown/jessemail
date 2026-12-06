@@ -433,7 +433,7 @@ Hainanese Chicken Rice Balls.
 Endlich wieder eine bessere Aussicht mit deutlich besserer Luftqualität in KL – Blick auf den beleuchteten Thean Hou Tempel.
 ![](/assets/img/uploads/74588.jpg)
 
-Thean Hou Temple [auf der Karte anzeigen](https://jessemail.de/travel/map/edit/?feature=feat-1796559930047-fjid0).
+Thean Hou Temple [auf der Karte anzeigen](https://jessemail.de/travel/map/?feature=feat-1796559930047-fjid0).
 
 Shoutout an: 
 
@@ -551,7 +551,7 @@ Beim Specialty Coffee & Matcha angekommen. Passionfruit & Mango Matcha.
 
 ![](/assets/img/uploads/73842.jpg)
 
-ONO Specialty Coffee [auf der Karte ansehen](https://jessemail.de/travel/map/edit/?feature=feat-1796559783581-c1w68).
+ONO Specialty Coffee [auf der Karte ansehen](https://jessemail.de/travel/map/?feature=feat-1796559783581-c1w68).
 
 Unterwegs im Feierabendverkehr.
 
