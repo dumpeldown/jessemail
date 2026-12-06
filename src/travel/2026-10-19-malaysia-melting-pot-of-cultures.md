@@ -8,6 +8,8 @@ date: 2026-12-06
 
 Beim [KL Car Free Morning](https://kl.carfreemorning.my/) ist jeden Sonntag die Innenstadt für die Fuß, Rad, Roll und alles was keinen Motor hat reserviert. Besonders interessant fand ich die große Fixed Gear Community!
 
+Die Kombi der 7km und 5km Strecke die ich gelaufen bin gibt's auf der [interaktiven Karte](https://jessemail.de/travel/map/?feature=feat-cb7a5df6-be5b-4e6f-a021-e049c9ea3445) zu entdecken.
+
 Start um 7 Uhr.
 ![](/assets/img/uploads/017376bb-64fc-40d1-8a38-04ecd091c95b-1_all_46109.jpg)
 
@@ -76,13 +78,18 @@ Besuch im Planetarium. Hier wird ein Antrieb der Ariane Rakete ausgestellt.
 Heute Stadtteil Spaziergang durch Sentul.
 [Die Route](https://jessemail.de/travel/map/?feature=feat-a335e320-f084-4607-8822-bf03e1009ea9) kannst du auf unser interaktiven Karte nachvollziehen!
 
-
 ![](/assets/img/uploads/78529.jpg)
+
 ![](/assets/img/uploads/78553.jpg)
+
 ![](/assets/img/uploads/78542.jpg)
+
 ![](/assets/img/uploads/78548.jpg)
+
 ![](/assets/img/uploads/78559.jpg)
+
 ![](/assets/img/uploads/78572.jpg)
+
 ![](/assets/img/uploads/78584.jpg)
 
 # 27.11.2026 - Harry Potter
