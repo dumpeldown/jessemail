@@ -1,8 +1,75 @@
 ---
 layout: layouts/base.njk
 title: Malaysia - Melting Pot of Cultures
-date: 2026-11-28
+date: 2026-12-06
 ---
+
+# 6.12.2026 - KLCFM
+
+Beim [KL Car Free Morning](https://kl.carfreemorning.my/) ist jeden Sonntag die Innenstadt für die Fuß, Rad, Roll und alles was keinen Motor hat reserviert. Besonders interessant fand ich die große Fixed Gear Community!
+
+Start um 7 Uhr.
+![](/assets/img/uploads/017376bb-64fc-40d1-8a38-04ecd091c95b-1_all_46109.jpg)
+
+Nachdem der erste Hunger mit Kaya Toast befriedigt war, ging es zu einem mega Meat-free Restaurant.
+![](/assets/img/uploads/80064.jpg)
+
+Architektur, sprech ich nicht.
+![](/assets/img/uploads/80078.jpg)
+
+# 5.12.2026 - Dhivi
+
+Stadttour von einer Lokal bekommen (also so lokal wie Bonner in Kölle...)
+
+Bangunan Sultan Abdul Samad
+![](/assets/img/uploads/017376bb-64fc-40d1-8a38-04ecd091c95b-1_all_45968.jpg)
+
+KL Tower Baumwipfel Pfad.
+![](/assets/img/uploads/017376bb-64fc-40d1-8a38-04ecd091c95b-1_all_46021.jpg)
+
+Thean Hou Tempel.
+![](/assets/img/uploads/017376bb-64fc-40d1-8a38-04ecd091c95b-1_all_46044.jpg)
+
+# 4.12.2026 - Titiwangsa
+
+Wenn man weiß wo, kann man in KL doch ganz gut zu Fuß vorankommen.
+![](/assets/img/uploads/017376bb-64fc-40d1-8a38-04ecd091c95b-1_all_45900.jpg)
+
+Um dann auf einmal komplett in der Betonwüste zu verdursten.
+![](/assets/img/uploads/017376bb-64fc-40d1-8a38-04ecd091c95b-1_all_45909.jpg)
+
+Aber immerhin gibts schöne neue Winkel auf die bekannten Wahrzeichen.
+![](/assets/img/uploads/017376bb-64fc-40d1-8a38-04ecd091c95b-1_all_45919.jpg)
+
+# 3.12.2026 - Lunch & Dinner
+
+Mittags indisch vegetarisch, Abends Malatang.
+
+# 2.12.2026 - Jingle Bells
+
+Mach Tamil kommt Mariah Carey
+
+# 1.12.2026 - CHECKMATE
+
+3x Checkmate: HIIT, Projekt & klassisch im Schach.
+
+# 30.11.2026 - SW Cycling Highway
+
+Hab den South West Cycling Highland zwischen Brickfields und Midvalley erkundet. Hat Potenzial, aber die Infrastruktur ist bisher eher schlecht.
+![](/assets/img/uploads/017376bb-64fc-40d1-8a38-04ecd091c95b-1_all_45825.jpg)
+
+Mehr Infos dazu bei [Japeth Lim](https://blog.japhethlim.com/index.php/2015/06/23/kuala-lumpur-5km-south-west-bicycle-corridor-mid-valley-bricksfield-pasar-seni-dataran-merdeka/)
+
+Ein schönes Projekt was sich für bessere Fuß und Rad Infrastruktur einsetzt ist [Jalan Tikus](https://www.instagram.com/jln__tikus/), was wörtlich übersetzt Straße der Ratte bedeutet und wenig gegangene oder abenteuerliche Abkürzung meint.
+Die Gruppe hat am 28. auch den Spaziergang durch Sentul organisiert!
+
+# 29.11.2026 - Ariane
+
+Schönes grünes Café.
+![](/assets/img/uploads/017376bb-64fc-40d1-8a38-04ecd091c95b-1_all_45780.jpg)
+
+Besuch im Planetarium. Hier wird ein Antrieb der Ariane Rakete ausgestellt.
+![](/assets/img/uploads/017376bb-64fc-40d1-8a38-04ecd091c95b-1_all_45787.jpg)
 
 # 28.11.2026 - Imagine
 
@@ -561,7 +628,7 @@ Flug von Frankfurt nach Kuala Lumpur. Nach der Landung mit dem Zug nach KL Sentr
 
 Eingecheckt, Sachen abgelegt und kurz durch die Straßen gelaufen.
 
-![](/assets/img/uploads/73477.jpg)
+![](/assets/img/uploads/017376bb-64fc-40d1-8a38-04ecd091c95b-1_all_43911.jpg)
 
 Abends im Decathlon was gegessen: Rice Bowl mit Garnelen und ein Iced Matcha.
 
