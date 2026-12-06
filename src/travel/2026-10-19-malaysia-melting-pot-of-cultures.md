@@ -74,6 +74,9 @@ Besuch im Planetarium. Hier wird ein Antrieb der Ariane Rakete ausgestellt.
 # 28.11.2026 - Imagine
 
 Heute Stadtteil Spaziergang durch Sentul.
+[Die Route](https://jessemail.de/travel/map/?feature=feat-a335e320-f084-4607-8822-bf03e1009ea9) kannst du auf unser interaktiven Karte nachvollziehen!
+
+
 ![](/assets/img/uploads/78529.jpg)
 ![](/assets/img/uploads/78553.jpg)
 ![](/assets/img/uploads/78542.jpg)
@@ -338,7 +341,8 @@ Und von meinem Balkon ist er auch zu sehen.
 Should I stay or should I go? _Of course I go!_
 ![](/assets/img/uploads/75085.jpg)
 
-Heute nur den Bukit Chin Chin hinauf spaziert.
+Heute nur den Bukit Chin Chin hinauf spaziert. 
+[Route auf der Karte ansehen.](https://jessemail.de/travel/map/?feature=feat-1796365792952-3z6d6)
 ![](/assets/img/uploads/75086.jpg)
 
 Was machen wir gegen die Hitze? Gekühlte Rolltreppen durch den Wald!
@@ -416,17 +420,7 @@ Die Sicht von oben - 272 Stufen später.
 Danach das lang ersehnte Banana Leaf Chicken Biryani bei [Oh Yeah Banana Leaf](https://maps.google.com/?cid=18335017112028820047).
 ![](/assets/img/uploads/74674.jpg)
 
-<iframe 
-  width="100%" 
-  height="300" 
-  frameborder="0" 
-  scrolling="no" 
-  marginheight="0" 
-  marginwidth="0" 
-  src="https://www.openstreetmap.org/export/embed.html?bbox=101.6790%2C3.2324%2C101.6890%2C3.2424&amp;layer=mapnik&amp;marker=3.2374%2C101.6840">
-</iframe>
-<br>
-<small><a href="https://www.openstreetmap.org/?mlat=3.2374&mlon=101.6840#map=17/3.2374/101.6840" target="_blank" rel="noopener noreferrer">Batu Caves & Oh Yeah Banana Leaf auf der Karte anzeigen</a></small>
+Die Route bei Batu Caves & Oh Yeah Banana Leaf [auf der Karte anzeigen](https://jessemail.de/travel/map/?feature=feat-1796364313333-hxa07).
 
 # 26.10.2026 – Klarsicht
 
@@ -439,16 +433,7 @@ Hainanese Chicken Rice Balls.
 Endlich wieder eine bessere Aussicht mit deutlich besserer Luftqualität in KL – Blick auf den beleuchteten Thean Hou Tempel.
 ![](/assets/img/uploads/74588.jpg)
 
-<iframe 
-  width="100%" 
-  height="300" 
-  frameborder="0" 
-  scrolling="no" 
-  marginheight="0" 
-  marginwidth="0" 
-  src="https://www.openstreetmap.org/export/embed.html?bbox=101.6840%2C3.1180%2C101.6940%2C3.1280&amp;layer=mapnik&amp;marker=3.1230%2C101.6890">
-</iframe>
-<small><a href="https://www.openstreetmap.org/?mlat=3.1230&mlon=101.6890#map=17/3.1230/101.6890" target="_blank" rel="noopener noreferrer">Thean Hou Temple auf OpenStreetMap anzeigen</a></small>
+Thean Hou Temple [auf der Karte anzeigen](https://jessemail.de/travel/map/edit/?feature=feat-1796559930047-fjid0).
 
 Shoutout an: 
 
@@ -566,15 +551,7 @@ Beim Specialty Coffee & Matcha angekommen. Passionfruit & Mango Matcha.
 
 ![](/assets/img/uploads/73842.jpg)
 
-<iframe
-  width="100%"
-  height="320"
-  style="border: 1px solid #ccc;"
-  loading="lazy"
-  referrerpolicy="no-referrer-when-downgrade"
-  src="https://www.openstreetmap.org/export/embed.html?bbox=101.6178%2C3.1191%2C101.6278%2C3.1291&amp;layer=mapnik&amp;marker=3.1241%2C101.6228">
-</iframe>
-<small><a href="https://maps.app.goo.gl/sTc3qQx1oT2kCw1a6?g_st=ac">ONO Specialty Coffee &amp; Matcha (SS 2) auf Google Maps ansehen</a></small>
+ONO Specialty Coffee [auf der Karte ansehen](https://jessemail.de/travel/map/edit/?feature=feat-1796559783581-c1w68).
 
 Unterwegs im Feierabendverkehr.
 
