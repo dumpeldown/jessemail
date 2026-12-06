@@ -11587,6 +11587,76 @@
         "name": "Titiwangsa Lake Walk",
         "visitedAt": "2026-12-04"
       }
+    },
+    {
+      "type": "Feature",
+      "id": "feat-1796559783581-c1w68",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          101.62166,
+          3.114102
+        ]
+      },
+      "properties": {
+        "title": "ONO Specialty Coffee",
+        "name": "ONO Specialty Coffee",
+        "category": "place",
+        "profile": "Jurek",
+        "profileId": "jurek",
+        "profileName": "Jurek",
+        "color": "#f97316",
+        "profileColor": "#f97316",
+        "date": "2026-12-06",
+        "visitedAt": "2026-12-06",
+        "notes": "",
+        "photo": "/assets/img/optimized/73842-1200w.jpeg",
+        "photos": [
+          {
+            "path": "src/assets/img/uploads/73842.jpg",
+            "url": "/assets/img/optimized/73842-1200w.jpeg",
+            "rawUrl": "https://raw.githubusercontent.com/dumpeldown/jessemail/main/src/assets/img/uploads/73842.jpg",
+            "name": "73842.jpg",
+            "blogUrl": "/travel/2026-10-19-malaysia-melting-pot-of-cultures/#20-10-2026-sunrise:~:text=20.10.2026%20%E2%80%93%20Sunrise",
+            "blogTitle": "Malaysia - Melting Pot of Cultures — 20.10.2026 – Sunrise"
+          }
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "feat-1796559930047-fjid0",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          101.687656,
+          3.121823
+        ]
+      },
+      "properties": {
+        "title": "Thean Hou Tempel",
+        "name": "Thean Hou Tempel",
+        "category": "place",
+        "profile": "Jurek",
+        "profileId": "jurek",
+        "profileName": "Jurek",
+        "color": "#f97316",
+        "profileColor": "#f97316",
+        "date": "2026-12-06",
+        "visitedAt": "2026-12-06",
+        "notes": "",
+        "photo": "/assets/img/optimized/017376bb-64fc-40d1-8a38-04ecd091c95b-1_all_46044-1200w.jpeg",
+        "photos": [
+          {
+            "path": "src/assets/img/uploads/017376bb-64fc-40d1-8a38-04ecd091c95b-1_all_46044.jpg",
+            "url": "/assets/img/optimized/017376bb-64fc-40d1-8a38-04ecd091c95b-1_all_46044-1200w.jpeg",
+            "rawUrl": "https://raw.githubusercontent.com/dumpeldown/jessemail/main/src/assets/img/uploads/017376bb-64fc-40d1-8a38-04ecd091c95b-1_all_46044.jpg",
+            "name": "017376bb-64fc-40d1-8a38-04ecd091c95b-1_all_46044.jpg",
+            "blogUrl": "/travel/2026-10-19-malaysia-melting-pot-of-cultures/#5-12-2026-dhivi:~:text=5.12.2026%20%2D%20Dhivi",
+            "blogTitle": "Malaysia - Melting Pot of Cultures — 5.12.2026 - Dhivi"
+          }
+        ]
+      }
     }
   ]
 }
