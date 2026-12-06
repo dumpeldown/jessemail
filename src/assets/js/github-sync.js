@@ -1,9 +1,16 @@
 /**
  * Production-ready GitHub Contents API Client, Media Repo Client,
- * Travel Blog h1 Resolver, and GPX-to-GeoJSON Converter.
+ * Travel Blog h1 Resolver, GeoJSON Data Source Resolver,
+ * and GPX-to-GeoJSON Converter.
  * Handles UTF-8 Base64 encoding, RBAC verification, optimistic concurrency (SHA),
  * and client-side GPX 1.0/1.1 parsing with Ramer-Douglas-Peucker simplification.
  */
+export const DEFAULT_GEOJSON_URL = '/data/visited.geojson';
+export const DEFAULT_REPO_OWNER = 'dumpeldown';
+export const DEFAULT_REPO_NAME = 'jessemail';
+export const DEFAULT_REPO_BRANCH = 'main';
+export const DEFAULT_REPO_GEOJSON_PATH = 'src/data/visited.geojson';
+
 export class GitHubSyncError extends Error {
   constructor(message, status, code) {
     super(message);
@@ -11,6 +18,269 @@ export class GitHubSyncError extends Error {
     this.status = status;
     this.code = code;
   }
+}
+
+function buildRawGitHubUrl(owner, repo, branch, path) {
+  const encodedBranch = branch.split('/').filter(Boolean).map(encodeURIComponent).join('/');
+  const encodedPath = path.split('/').filter(Boolean).map(encodeURIComponent).join('/');
+  return `https://raw.githubusercontent.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/${encodedBranch}/${encodedPath}`;
+}
+
+function parseGitHubRepoUrl(urlObj) {
+  const host = urlObj.hostname.toLowerCase();
+  const segments = urlObj.pathname.split('/').filter(Boolean).map((part) => {
+    try {
+      return decodeURIComponent(part);
+    } catch {
+      return part;
+    }
+  });
+
+  if (host === 'raw.githubusercontent.com') {
+    if (segments.length < 4) return null;
+    const [owner, repo, ...rest] = segments;
+    let branch;
+    let pathParts;
+    if (rest[0] === 'refs' && rest[1] === 'heads' && rest.length >= 4) {
+      branch = rest[2];
+      pathParts = rest.slice(3);
+    } else {
+      branch = rest[0];
+      pathParts = rest.slice(1);
+    }
+    const path = pathParts.join('/');
+    if (!owner || !repo || !branch || !path) return null;
+    return {
+      owner,
+      repo,
+      branch,
+      path,
+      fetchUrl: urlObj.href
+    };
+  }
+
+  if (host === 'github.com' || host === 'www.github.com') {
+    if (segments.length < 2) return null;
+    const owner = segments[0];
+    const repo = segments[1].replace(/\.git$/i, '');
+    if (!owner || !repo) return null;
+
+    if (segments.length === 2) {
+      const branch = DEFAULT_REPO_BRANCH;
+      const path = DEFAULT_REPO_GEOJSON_PATH;
+      return {
+        owner,
+        repo,
+        branch,
+        path,
+        fetchUrl: buildRawGitHubUrl(owner, repo, branch, path)
+      };
+    }
+
+    const mode = segments[2];
+    if ((mode === 'blob' || mode === 'raw') && segments.length >= 5) {
+      const branch = segments[3];
+      const path = segments.slice(4).join('/');
+      if (!branch || !path) return null;
+      return {
+        owner,
+        repo,
+        branch,
+        path,
+        fetchUrl: buildRawGitHubUrl(owner, repo, branch, path)
+      };
+    }
+
+    if (mode === 'tree' && segments.length >= 4) {
+      const branch = segments[3];
+      const subPath = segments.slice(4).join('/');
+      const path = !subPath
+        ? DEFAULT_REPO_GEOJSON_PATH
+        : (/\.(geo)?json$/i.test(subPath) ? subPath : `${subPath.replace(/\/+$/, '')}/visited.geojson`);
+      return {
+        owner,
+        repo,
+        branch,
+        path,
+        fetchUrl: buildRawGitHubUrl(owner, repo, branch, path)
+      };
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Resolves the active GeoJSON data source.
+ * Defaults statically to dumpeldown/jessemail (/data/visited.geojson) unless a valid custom URL or GitHub repo is provided.
+ * Only allows https: URLs, same-origin relative paths (/...), or <owner>/<repo> shorthands.
+ */
+export function resolveGeoJsonSource(rawInput = '') {
+  const trimmed = String(rawInput || '').trim();
+  const defaultRepoTarget = {
+    owner: DEFAULT_REPO_OWNER,
+    repo: DEFAULT_REPO_NAME,
+    branch: DEFAULT_REPO_BRANCH,
+    path: DEFAULT_REPO_GEOJSON_PATH
+  };
+
+  if (!trimmed || trimmed === DEFAULT_GEOJSON_URL) {
+    return {
+      isCustom: false,
+      rawInput: '',
+      fetchUrl: DEFAULT_GEOJSON_URL,
+      displayLabel: `${DEFAULT_REPO_OWNER}/${DEFAULT_REPO_NAME} (Standard)`,
+      repoTarget: defaultRepoTarget,
+      isExternalReadOnly: false
+    };
+  }
+
+  if (trimmed.startsWith('/')) {
+    if (trimmed.startsWith('//')) {
+      throw new GitHubSyncError('Protokoll-relative URLs (//...) sind nicht erlaubt.', 422, 'INVALID_SOURCE_URL');
+    }
+    const baseOrigin = typeof window !== 'undefined' && window.location?.origin
+      ? window.location.origin
+      : 'https://jessemail.de';
+    let parsedRelative;
+    try {
+      parsedRelative = new URL(trimmed, baseOrigin);
+    } catch {
+      throw new GitHubSyncError('Ungültiger relativer Pfad für GeoJSON.', 422, 'INVALID_SOURCE_URL');
+    }
+    if (parsedRelative.origin !== baseOrigin) {
+      throw new GitHubSyncError('Relative Pfade müssen auf derselben Domain bleiben.', 422, 'INVALID_SOURCE_URL');
+    }
+    if (parsedRelative.pathname === DEFAULT_GEOJSON_URL && !parsedRelative.search && !parsedRelative.hash) {
+      return {
+        isCustom: false,
+        rawInput: '',
+        fetchUrl: DEFAULT_GEOJSON_URL,
+        displayLabel: `${DEFAULT_REPO_OWNER}/${DEFAULT_REPO_NAME} (Standard)`,
+        repoTarget: defaultRepoTarget,
+        isExternalReadOnly: false
+      };
+    }
+    return {
+      isCustom: true,
+      rawInput: trimmed,
+      fetchUrl: `${parsedRelative.pathname}${parsedRelative.search}`,
+      displayLabel: parsedRelative.pathname,
+      repoTarget: null,
+      isExternalReadOnly: true
+    };
+  }
+
+  if (!trimmed.includes(':') && !trimmed.includes('://')) {
+    const shorthandMatch = trimmed.match(
+      /^([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+)(?:@([A-Za-z0-9_./-]+))?(?:\/(.+))?$/
+    );
+    if (!shorthandMatch) {
+      throw new GitHubSyncError(
+        'Ungültige Eingabe. Bitte eine https://-URL oder owner/repo eingeben.',
+        422,
+        'INVALID_SOURCE_URL'
+      );
+    }
+    const owner = shorthandMatch[1];
+    const repo = shorthandMatch[2].replace(/\.git$/i, '');
+    const branch = (shorthandMatch[3] || DEFAULT_REPO_BRANCH).replace(/^\/+|\/+$/g, '');
+    const path = (shorthandMatch[4] || DEFAULT_REPO_GEOJSON_PATH).replace(/^\/+/, '');
+    if (!owner || !repo || !branch || !path) {
+      throw new GitHubSyncError('Ungültige Repository-Angabe (owner/repo).', 422, 'INVALID_SOURCE_URL');
+    }
+    if (
+      owner === DEFAULT_REPO_OWNER &&
+      repo === DEFAULT_REPO_NAME &&
+      branch === DEFAULT_REPO_BRANCH &&
+      path === DEFAULT_REPO_GEOJSON_PATH
+    ) {
+      return {
+        isCustom: false,
+        rawInput: '',
+        fetchUrl: DEFAULT_GEOJSON_URL,
+        displayLabel: `${DEFAULT_REPO_OWNER}/${DEFAULT_REPO_NAME} (Standard)`,
+        repoTarget: defaultRepoTarget,
+        isExternalReadOnly: false
+      };
+    }
+    return {
+      isCustom: true,
+      rawInput: trimmed,
+      fetchUrl: buildRawGitHubUrl(owner, repo, branch, path),
+      displayLabel: `${owner}/${repo}`,
+      repoTarget: { owner, repo, branch, path },
+      isExternalReadOnly: false
+    };
+  }
+
+  let parsedUrl;
+  try {
+    parsedUrl = new URL(trimmed);
+  } catch {
+    throw new GitHubSyncError(
+      'Ungültige GeoJSON-URL. Bitte eine vollständige https://-URL eingeben.',
+      422,
+      'INVALID_SOURCE_URL'
+    );
+  }
+
+  if (parsedUrl.protocol !== 'https:') {
+    throw new GitHubSyncError(
+      'Aus Sicherheitsgründen sind nur HTTPS-URLs (https://...) erlaubt.',
+      422,
+      'INSECURE_SOURCE_URL'
+    );
+  }
+
+  if (parsedUrl.username || parsedUrl.password) {
+    throw new GitHubSyncError(
+      'URLs mit eingebetteten Zugangsdaten sind nicht erlaubt.',
+      422,
+      'INVALID_SOURCE_URL'
+    );
+  }
+
+  const ghTarget = parseGitHubRepoUrl(parsedUrl);
+  if (ghTarget) {
+    if (
+      ghTarget.owner === DEFAULT_REPO_OWNER &&
+      ghTarget.repo === DEFAULT_REPO_NAME &&
+      ghTarget.branch === DEFAULT_REPO_BRANCH &&
+      ghTarget.path === DEFAULT_REPO_GEOJSON_PATH
+    ) {
+      return {
+        isCustom: false,
+        rawInput: '',
+        fetchUrl: DEFAULT_GEOJSON_URL,
+        displayLabel: `${DEFAULT_REPO_OWNER}/${DEFAULT_REPO_NAME} (Standard)`,
+        repoTarget: defaultRepoTarget,
+        isExternalReadOnly: false
+      };
+    }
+    return {
+      isCustom: true,
+      rawInput: trimmed,
+      fetchUrl: ghTarget.fetchUrl,
+      displayLabel: `${ghTarget.owner}/${ghTarget.repo}`,
+      repoTarget: {
+        owner: ghTarget.owner,
+        repo: ghTarget.repo,
+        branch: ghTarget.branch,
+        path: ghTarget.path
+      },
+      isExternalReadOnly: false
+    };
+  }
+
+  return {
+    isCustom: true,
+    rawInput: trimmed,
+    fetchUrl: parsedUrl.href,
+    displayLabel: parsedUrl.hostname,
+    repoTarget: null,
+    isExternalReadOnly: true
+  };
 }
 
 export function encodeUtf8ToBase64(text) {

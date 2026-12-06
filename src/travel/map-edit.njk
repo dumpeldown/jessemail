@@ -30,6 +30,63 @@ pageStyles:
         <span>GPX</span>
         <input type="file" accept=".gpx,application/gpx+xml,application/xml,text/xml" multiple hidden data-gpx-files />
       </label>
+      <div class="tmap-source-control" data-source-control>
+        <button
+          type="button"
+          class="tmap-pill tmap-source-trigger"
+          data-open-source-settings
+          aria-expanded="false"
+          aria-haspopup="dialog"
+          aria-controls="tmap-source-popover"
+          title="GeoJSON-Datenquelle konfigurieren"
+        >
+          <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+          </svg>
+          <span>Quelle</span>
+          <span class="tmap-source-badge" data-source-badge hidden>Custom Quelle</span>
+        </button>
+
+        <div
+          id="tmap-source-popover"
+          class="tmap-source-popover"
+          data-source-popover
+          hidden
+          role="dialog"
+          aria-labelledby="tmap-source-popover-title"
+        >
+          <div class="tmap-source-popover__header">
+            <h2 id="tmap-source-popover-title" class="tmap-source-popover__title">GeoJSON-Datenquelle</h2>
+            <button type="button" class="tmap-pill tmap-pill--ghost" data-close-source-settings aria-label="Schließen">✕</button>
+          </div>
+          <div class="tmap-source-popover__body">
+            <p class="tmap-source-popover__current" data-source-current>Aktiv: dumpeldown/jessemail (Standard)</p>
+            <form data-source-form>
+              <div class="tmap-field">
+                <label for="tmap-source-url" class="tmap-label">Abweichende GeoJSON-URL oder GitHub-Repo</label>
+                <input
+                  id="tmap-source-url"
+                  type="text"
+                  class="tmap-input"
+                  placeholder="https://... oder owner/repo"
+                  autocomplete="off"
+                  spellcheck="false"
+                  data-source-url-input
+                />
+              </div>
+              <p class="tmap-card__hint">
+                Leer lassen für Standard (<code>dumpeldown/jessemail</code>). Unterstützt HTTPS-GeoJSON-URLs, GitHub-Links oder <code>owner/repo</code>.
+              </p>
+              <p class="tmap-status" data-source-status aria-live="polite"></p>
+              <div class="tmap-source-popover__actions">
+                <button type="button" class="tmap-pill tmap-pill--ghost" data-source-reset>Zurücksetzen (Standard)</button>
+                <button type="submit" class="tmap-pill tmap-pill--primary" data-source-apply>Übernehmen</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </div>
       <button type="button" class="tmap-pill" data-open-gh-modal>
         <span data-gh-badge>GitHub</span>
       </button>
@@ -40,6 +97,11 @@ pageStyles:
 
   <div class="tmap-stage">
     <div id="travel-map-canvas" class="tmap-canvas-full" role="region" aria-label="Interaktive Reisekarte"></div>
+
+    <div class="tmap-floating-hint tmap-floating-hint--warning" data-source-readonly-banner hidden role="status" aria-live="polite">
+      <span data-source-readonly-text></span>
+      <button type="button" class="tmap-pill" data-source-reset-inline>Standard laden</button>
+    </div>
 
     <div class="tmap-search" data-map-search>
       <button type="button" class="tmap-search__toggle" data-map-search-toggle aria-label="Location suchen" aria-expanded="false" aria-controls="tmap-search-panel">
@@ -142,61 +204,6 @@ pageStyles:
     </aside>
   </div>
 
-  <!-- GitHub Sync & GPX Settings Modal -->
-  <div class="tmap-modal-backdrop" data-gh-modal hidden role="dialog" aria-modal="true" aria-labelledby="tmap-gh-title">
-    <div class="tmap-modal">
-      <div class="tmap-modal__header">
-        <h2 id="tmap-gh-title" class="tmap-modal__title">GitHub-Verbindung &amp; Sync</h2>
-        <button type="button" class="tmap-pill tmap-pill--ghost" data-close-gh-modal aria-label="Schließen">✕</button>
-      </div>
-      <div class="tmap-modal__body">
-        <p class="tmap-card__hint">
-          Token wird standardmäßig nur für diese Tab-Sitzung (<code>sessionStorage</code>) gehalten. Benötigt Zugriff auf <code>dumpeldown/jessemail</code> (Contents: Read &amp; Write).
-        </p>
-        <div class="tmap-inline-grid">
-          <div class="tmap-field tmap-field--grow">
-            <label for="tmap-gh-owner" class="tmap-label">Owner</label>
-            <input id="tmap-gh-owner" type="text" class="tmap-input" value="dumpeldown" data-gh-owner />
-          </div>
-          <div class="tmap-field tmap-field--grow">
-            <label for="tmap-gh-repo" class="tmap-label">Repository</label>
-            <input id="tmap-gh-repo" type="text" class="tmap-input" value="jessemail" data-gh-repo />
-          </div>
-          <div class="tmap-field">
-            <label for="tmap-gh-branch" class="tmap-label">Branch</label>
-            <input id="tmap-gh-branch" type="text" class="tmap-input" value="main" data-gh-branch />
-          </div>
-        </div>
-        <div class="tmap-field">
-          <label for="tmap-gh-token" class="tmap-label">GitHub Personal Access Token</label>
-          <input id="tmap-gh-token" type="password" class="tmap-input" placeholder="github_pat_..." autocomplete="off" data-gh-token />
-        </div>
-        <label class="tmap-checkbox">
-          <input type="checkbox" data-gh-remember />
-          <span>Token lokal im Browser speichern (<code>localStorage</code>)</span>
-        </label>
-        <div class="tmap-field">
-          <label for="tmap-gpx-tolerance" class="tmap-label">GPX-Vereinfachung (Douglas-Peucker)</label>
-          <select id="tmap-gpx-tolerance" class="tmap-select tmap-select--full" data-gpx-tolerance>
-            <option value="0.00001">Exakt (~1,1 m)</option>
-            <option value="0.00005" selected>Standard (~5,5 m)</option>
-            <option value="0.0002">Kompakt (~22 m)</option>
-          </select>
-        </div>
-        <div class="tmap-field">
-          <label for="tmap-commit-msg" class="tmap-label">Commit-Nachricht</label>
-          <input id="tmap-commit-msg" type="text" class="tmap-input" value="feat(travel): update visited locations and tracks" data-commit-msg />
-        </div>
-        <p class="tmap-status" data-gh-status aria-live="polite">Nicht verbunden (lokaler Entwurf möglich).</p>
-      </div>
-      <div class="tmap-modal__footer">
-        <button type="button" class="tmap-pill tmap-pill--danger" data-gh-clear>Token löschen</button>
-        <button type="button" class="tmap-pill" data-gh-verify>Prüfen</button>
-        <button type="button" class="tmap-pill tmap-pill--primary" data-close-gh-modal>Fertig</button>
-      </div>
-    </div>
-  </div>
-
   <div class="tmap-modal-backdrop" data-upload-confirmation hidden role="dialog" aria-modal="true" aria-labelledby="tmap-upload-title">
     <section class="tmap-modal tmap-modal--wide tmap-upload-modal">
       <header class="tmap-modal__header">
@@ -245,6 +252,62 @@ pageStyles:
       </form>
       <button type="button" class="tmap-profile-picker__continue" data-profile-picker-continue></button>
     </section>
+  </div>
+
+  <!-- GitHub Sync & GPX Settings Modal -->
+  <div class="tmap-modal-backdrop" data-gh-modal hidden role="dialog" aria-modal="true" aria-labelledby="tmap-gh-title">
+    <div class="tmap-modal">
+      <div class="tmap-modal__header">
+        <h2 id="tmap-gh-title" class="tmap-modal__title">GitHub-Verbindung &amp; Sync</h2>
+        <button type="button" class="tmap-pill tmap-pill--ghost" data-close-gh-modal aria-label="Schließen">✕</button>
+      </div>
+      <div class="tmap-modal__body">
+        <p class="tmap-card__hint">
+          Token wird standardmäßig nur für diese Tab-Sitzung (<code>sessionStorage</code>) gehalten. Benötigt Zugriff auf <code>dumpeldown/jessemail</code> (Contents: Read &amp; Write).
+        </p>
+        <p class="tmap-status tmap-status--warning" data-gh-source-warning hidden role="status" aria-live="polite"></p>
+        <div class="tmap-inline-grid">
+          <div class="tmap-field tmap-field--grow">
+            <label for="tmap-gh-owner" class="tmap-label">Owner</label>
+            <input id="tmap-gh-owner" type="text" class="tmap-input" value="dumpeldown" data-gh-owner />
+          </div>
+          <div class="tmap-field tmap-field--grow">
+            <label for="tmap-gh-repo" class="tmap-label">Repository</label>
+            <input id="tmap-gh-repo" type="text" class="tmap-input" value="jessemail" data-gh-repo />
+          </div>
+          <div class="tmap-field">
+            <label for="tmap-gh-branch" class="tmap-label">Branch</label>
+            <input id="tmap-gh-branch" type="text" class="tmap-input" value="main" data-gh-branch />
+          </div>
+        </div>
+        <div class="tmap-field">
+          <label for="tmap-gh-token" class="tmap-label">GitHub Personal Access Token</label>
+          <input id="tmap-gh-token" type="password" class="tmap-input" placeholder="github_pat_..." autocomplete="off" data-gh-token />
+        </div>
+        <label class="tmap-checkbox">
+          <input type="checkbox" data-gh-remember />
+          <span>Token lokal im Browser speichern (<code>localStorage</code>)</span>
+        </label>
+        <div class="tmap-field">
+          <label for="tmap-gpx-tolerance" class="tmap-label">GPX-Vereinfachung (Douglas-Peucker)</label>
+          <select id="tmap-gpx-tolerance" class="tmap-select tmap-select--full" data-gpx-tolerance>
+            <option value="0.00001">Exakt (~1,1 m)</option>
+            <option value="0.00005" selected>Standard (~5,5 m)</option>
+            <option value="0.0002">Kompakt (~22 m)</option>
+          </select>
+        </div>
+        <div class="tmap-field">
+          <label for="tmap-commit-msg" class="tmap-label">Commit-Nachricht</label>
+          <input id="tmap-commit-msg" type="text" class="tmap-input" value="feat(travel): update visited locations and tracks" data-commit-msg />
+        </div>
+        <p class="tmap-status" data-gh-status aria-live="polite">Nicht verbunden (lokaler Entwurf möglich).</p>
+      </div>
+      <div class="tmap-modal__footer">
+        <button type="button" class="tmap-pill tmap-pill--danger" data-gh-clear>Token löschen</button>
+        <button type="button" class="tmap-pill" data-gh-verify>Prüfen</button>
+        <button type="button" class="tmap-pill tmap-pill--primary" data-close-gh-modal>Fertig</button>
+      </div>
+    </div>
   </div>
 
   <!-- Photo Picker & Travelblog h1 Link Modal -->
