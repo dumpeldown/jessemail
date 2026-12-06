@@ -19,6 +19,7 @@ const SESSION_TOKEN_KEY = "jessemail_travel_pat_session";
 const LOCAL_TOKEN_KEY = "jessemail_travel_pat_local";
 const CUSTOM_GEOJSON_URL_KEY = "jessemail_travel_geojson_url";
 const DEFAULT_BLOG_URL = "/travel/";
+const FEATURE_QUERY_PARAM = "feature";
 
 function sanitizeSafeUrl(rawUrl) {
   const value = String(rawUrl || "").trim();
@@ -65,6 +66,30 @@ function createElement(tag, className, textContent) {
   return el;
 }
 
+function readFeatureIdFromUrl() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    return (params.get(FEATURE_QUERY_PARAM) || params.get("id") || "").trim();
+  } catch {
+    return "";
+  }
+}
+
+function writeFeatureIdToUrl(featureId) {
+  try {
+    const url = new URL(window.location.href);
+    const cleanId = String(featureId || "").trim();
+    if (cleanId) {
+      url.searchParams.set(FEATURE_QUERY_PARAM, cleanId);
+    } else {
+      url.searchParams.delete(FEATURE_QUERY_PARAM);
+    }
+    window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
+  } catch {
+    // Ignore History API errors
+  }
+}
+
 class TravelMapApp {
   constructor(root) {
     this.root = root;
@@ -82,6 +107,7 @@ class TravelMapApp {
     this.draftPolyline = null;
     this.draftPhotos = [];
     this.selectedFeatureId = null;
+    this.pendingInitialFeatureId = readFeatureIdFromUrl();
     this.geometryDraft = null;
     this.geometryEditing = false;
     this.geometryMarkers = [];
@@ -1032,19 +1058,69 @@ class TravelMapApp {
     return points[points.length - 1];
   }
 
+  findFeatureByReferenceId(referenceId) {
+    const targetId = String(referenceId || "").trim();
+    if (!targetId) return null;
+    return this.collection.features.find((feat) => {
+      const propId = typeof feat?.properties?.id === "string" ? feat.properties.id.trim() : "";
+      const featId = typeof feat?.id === "string" ? feat.id.trim() : String(feat?.id || "").trim();
+      return propId === targetId || featId === targetId;
+    }) || null;
+  }
+
+  getFeatureLinkId(feat) {
+    if (!feat) return "";
+    const propId = typeof feat.properties?.id === "string" ? feat.properties.id.trim() : "";
+    if (propId) return propId;
+    return typeof feat.id === "string" ? feat.id.trim() : String(feat.id || "").trim();
+  }
+
+  setFeatureUrlParam(feat) {
+    writeFeatureIdToUrl(this.getFeatureLinkId(feat));
+  }
+
   renderMap(fitBounds = true) {
     if (!this.map || !this.featureLayerGroup) {
       return;
     }
     this.featureLayerGroup.clearLayers();
+
+    const initialTargetId = this.pendingInitialFeatureId;
+    if (initialTargetId) {
+      this.pendingInitialFeatureId = "";
+    }
+
+    const initialTargetFeature = initialTargetId
+      ? this.findFeatureByReferenceId(initialTargetId)
+      : null;
+
+    if (initialTargetFeature) {
+      if (this.isEditMode) {
+        const targetProfile = this.resolveFeatureProfileName(initialTargetFeature);
+        if (targetProfile && this.collection.profiles[targetProfile] && this.activeProfile !== targetProfile) {
+          this.activeProfile = targetProfile;
+          this.updateActiveProfileButton();
+          this.renderProfilePicker();
+        }
+      } else if (this.selectedFilterProfile !== "__ALL__") {
+        const targetProfile = this.resolveFeatureProfileName(initialTargetFeature);
+        if (targetProfile !== this.selectedFilterProfile) {
+          this.selectedFilterProfile = "__ALL__";
+          this.renderProfileFilterPills();
+        }
+      }
+    }
+
     const visible = this.getFilteredFeatures();
     const bounds = [];
+    let focusedTarget = null;
 
     visible.forEach((feat) => {
       if (this.geometryDraft && feat.id === this.selectedFeatureId) return;
       const color = this.getFeatureColor(feat);
       const props = feat.properties || {};
       const photos = this.getFeaturePhotos(feat);
+      const isInitialTarget = Boolean(initialTargetFeature && feat === initialTargetFeature);
 
       if (feat.geometry.type === "Point") {
         const [lon, lat] = feat.geometry.coordinates;
@@ -1062,11 +1138,17 @@ class TravelMapApp {
               fillOpacity: 0.9
             });
         marker.bindPopup(() => this.buildPopupNode(feat, color));
-        if (this.isEditMode) {
-          marker.on("click", () => this.selectFeature(feat.id));
-        }
+        marker.on("click", () => {
+          this.setFeatureUrlParam(feat);
+          if (this.isEditMode) {
+            this.selectFeature(feat.id);
+          }
+        });
         marker.addTo(this.featureLayerGroup);
         bounds.push([lat, lon]);
+        if (isInitialTarget) {
+          focusedTarget = { layer: marker, bounds: [[lat, lon]] };
+        }
       } else if (feat.geometry.type === "LineString") {
         const latLngs = feat.geometry.coordinates
           .map(([lon, lat]) => [lat, lon])
@@ -1078,26 +1160,50 @@ class TravelMapApp {
           opacity: 0.85
         });
         line.bindPopup(() => this.buildPopupNode(feat, color));
-        if (this.isEditMode) {
-          line.on("click", () => this.selectFeature(feat.id));
-        }
+        line.on("click", () => {
+          this.setFeatureUrlParam(feat);
+          if (this.isEditMode) {
+            this.selectFeature(feat.id);
+          }
+        });
         line.addTo(this.featureLayerGroup);
+        let focusLayer = line;
         if (photos.length > 0) {
           const marker = window.L.marker(this.getTrackMidpoint(latLngs), {
             icon: this.createPhotoMarkerIcon(photos, props.title || props.name || "Track", color)
           });
           marker.bindPopup(() => this.buildPopupNode(feat, color));
-          if (this.isEditMode) {
-            marker.on("click", () => this.selectFeature(feat.id));
-          }
+          marker.on("click", () => {
+            this.setFeatureUrlParam(feat);
+            if (this.isEditMode) {
+              this.selectFeature(feat.id);
+            }
+          });
           marker.addTo(this.featureLayerGroup);
+          focusLayer = marker;
         }
         latLngs.forEach((pt) => bounds.push(pt));
+        if (isInitialTarget) {
+          focusedTarget = { layer: focusLayer, bounds: latLngs };
+        }
       }
     });
 
-    if (fitBounds && bounds.length > 0 && !this.drawMode) {
-      this.map.fitBounds(bounds, { padding: [32, 32], maxZoom: 15 });
+    if (focusedTarget) {
+      if (focusedTarget.bounds.length === 1) {
+        this.map.setView(focusedTarget.bounds[0], Math.max(this.map.getZoom(), 15));
+      } else {
+        this.map.fitBounds(focusedTarget.bounds, { padding: [48, 48], maxZoom: 15 });
+      }
+      this.setFeatureUrlParam(initialTargetFeature);
+      focusedTarget.layer.openPopup();
+    } else {
+      if (initialTargetId) {
+        this.showToast("Referenzierter Eintrag wurde nicht gefunden.");
+      }
+      if (fitBounds && bounds.length > 0 && !this.drawMode) {
+        this.map.fitBounds(bounds, { padding: [32, 32], maxZoom: 15 });
+      }
     }
   }
 
@@ -1274,6 +1380,7 @@ class TravelMapApp {
     this.cancelDrawMode();
     if (hadGeometryDraft) this.renderMap(false);
     this.selectedFeatureId = featureId;
+    this.setFeatureUrlParam(feat);
     if (this.deleteSelectedBtn) this.deleteSelectedBtn.disabled = !feat;
 
     const props = feat.properties || {};
@@ -1692,6 +1799,11 @@ class TravelMapApp {
     if (!feat || !this.isFeatureOwnedByActiveProfile(feat)) {
       this.showToast("Der Eintrag gehört nicht zum aktiven Profil oder ist nicht mehr vorhanden.");
       return;
+    }
+    const deletedLinkId = this.getFeatureLinkId(feat);
+    const currentUrlId = readFeatureIdFromUrl();
+    if (currentUrlId && (currentUrlId === feat.id || currentUrlId === deletedLinkId)) {
+      writeFeatureIdToUrl("");
     }
     this.collection.features = this.collection.features.filter((f) => f.id !== this.selectedFeatureId);
     this.cancelDrawMode();
