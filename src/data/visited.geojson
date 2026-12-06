@@ -11260,9 +11260,19 @@
         "profileColor": "#f97316",
         "date": "2026-12-05",
         "notes": "Autofreie Innenstadt jeden Sonntag morgen!",
-        "photo": "",
+        "photo": "/assets/img/optimized/017376bb-64fc-40d1-8a38-04ecd091c95b-1_all_46109-1200w.jpeg",
         "name": "KL Car Free Morning",
-        "visitedAt": "2026-12-05"
+        "visitedAt": "2026-12-05",
+        "photos": [
+          {
+            "path": "src/assets/img/uploads/017376bb-64fc-40d1-8a38-04ecd091c95b-1_all_46109.jpg",
+            "url": "/assets/img/optimized/017376bb-64fc-40d1-8a38-04ecd091c95b-1_all_46109-1200w.jpeg",
+            "rawUrl": "https://raw.githubusercontent.com/dumpeldown/jessemail/main/src/assets/img/uploads/017376bb-64fc-40d1-8a38-04ecd091c95b-1_all_46109.jpg",
+            "name": "017376bb-64fc-40d1-8a38-04ecd091c95b-1_all_46109.jpg",
+            "blogUrl": "/travel/2026-10-19-malaysia-melting-pot-of-cultures/#6-12-2026-klcfm:~:text=6.12.2026%20%2D%20KLCFM",
+            "blogTitle": "Malaysia - Melting Pot of Cultures — 6.12.2026 - KLCFM"
+          }
+        ]
       }
     },
     {
