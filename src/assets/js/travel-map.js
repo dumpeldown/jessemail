@@ -1,10 +1,23 @@
-import { GitHubMediaClient, GitHubSyncClient, normalizeCollection, parseGpxToFeatures, serializeCollection, slugifyProfileId } from "./github-sync.js";
+import {
+  DEFAULT_GEOJSON_URL,
+  DEFAULT_REPO_BRANCH,
+  DEFAULT_REPO_GEOJSON_PATH,
+  DEFAULT_REPO_NAME,
+  DEFAULT_REPO_OWNER,
+  GitHubMediaClient,
+  GitHubSyncClient,
+  normalizeCollection,
+  parseGpxToFeatures,
+  resolveGeoJsonSource,
+  serializeCollection,
+  slugifyProfileId,
+  validateGeoJson
+} from "./github-sync.js";
 import { initMapSearch } from "./map-search.js";
 
 const SESSION_TOKEN_KEY = "jessemail_travel_pat_session";
 const LOCAL_TOKEN_KEY = "jessemail_travel_pat_local";
-const GEOJSON_URL = "/data/visited.geojson";
-const REPO_GEOJSON_PATH = "src/data/visited.geojson";
+const CUSTOM_GEOJSON_URL_KEY = "jessemail_travel_geojson_url";
 const DEFAULT_BLOG_URL = "/travel/";
 
 function sanitizeSafeUrl(rawUrl) {
@@ -56,6 +69,7 @@ class TravelMapApp {
   constructor(root) {
     this.root = root;
     this.isEditMode = root.getAttribute("data-map-mode") === "edit";
+    this.geoJsonSource = resolveGeoJsonSource("");
     this.collection = normalizeCollection({ type: "FeatureCollection", profiles: {}, features: [] });
     this.uploadBaselineFeatures = null;
     this.uploadBaselineCollection = null;
@@ -90,9 +104,11 @@ class TravelMapApp {
     this.lbIndex = 0;
     this._toastTimer = null;
     this.isUploading = false;
+    this._initialProfilePickerShown = false;
 
     this.bindElements();
     this.loadSavedToken();
+    this.loadSavedGeoJsonSource();
     this.initMap();
     this.bindEvents();
     this.renderDraftPhotosList();
@@ -102,6 +118,21 @@ class TravelMapApp {
   bindElements() {
     // Public view profile pills
     this.profileFilterPillsEl = this.root.querySelector("[data-profile-filter-pills]");
+
+    // GeoJSON data source settings popover
+    this.sourceControlEl = this.root.querySelector("[data-source-control]");
+    this.openSourceSettingsBtn = this.root.querySelector("[data-open-source-settings]");
+    this.sourceBadgeEl = this.root.querySelector("[data-source-badge]");
+    this.sourcePopoverEl = this.root.querySelector("[data-source-popover]");
+    this.closeSourceSettingsBtns = [...this.root.querySelectorAll("[data-close-source-settings]")];
+    this.sourceCurrentEl = this.root.querySelector("[data-source-current]");
+    this.sourceFormEl = this.root.querySelector("[data-source-form]");
+    this.sourceUrlInput = this.root.querySelector("[data-source-url-input]");
+    this.sourceStatusEl = this.root.querySelector("[data-source-status]");
+    this.sourceResetBtn = this.root.querySelector("[data-source-reset]");
+    this.sourceReadonlyBannerEl = this.root.querySelector("[data-source-readonly-banner]");
+    this.sourceReadonlyTextEl = this.root.querySelector("[data-source-readonly-text]");
+    this.sourceResetInlineBtn = this.root.querySelector("[data-source-reset-inline]");
 
     // Editor toolbar & overlays
     this.openProfilePickerBtn = this.root.querySelector("[data-open-profile-picker]");
@@ -153,6 +184,7 @@ class TravelMapApp {
     // GitHub settings modal
     this.ghModal = this.root.querySelector("[data-gh-modal]");
     this.closeGhModalBtns = [...this.root.querySelectorAll("[data-close-gh-modal]")];
+    this.ghSourceWarningEl = this.root.querySelector("[data-gh-source-warning]");
     this.ownerInput = this.root.querySelector("[data-gh-owner]");
     this.repoInput = this.root.querySelector("[data-gh-repo]");
     this.branchInput = this.root.querySelector("[data-gh-branch]");
@@ -198,6 +230,219 @@ class TravelMapApp {
 
     if (this.dateInput && !this.dateInput.value) {
       this.dateInput.value = new Date().toISOString().slice(0, 10);
+    }
+  }
+
+  loadSavedGeoJsonSource() {
+    let savedValue = "";
+    try {
+      savedValue = window.localStorage.getItem(CUSTOM_GEOJSON_URL_KEY) || "";
+    } catch {
+      savedValue = "";
+    }
+
+    if (!savedValue) {
+      this.applyGeoJsonSource(resolveGeoJsonSource(""), { persist: false, syncGitHubInputs: true });
+      return;
+    }
+
+    try {
+      const source = resolveGeoJsonSource(savedValue);
+      if (this.sourceUrlInput) {
+        this.sourceUrlInput.value = source.isCustom ? source.rawInput : "";
+      }
+      this.applyGeoJsonSource(source, { persist: false, syncGitHubInputs: true });
+    } catch {
+      try {
+        window.localStorage.removeItem(CUSTOM_GEOJSON_URL_KEY);
+      } catch {
+        // Ignore storage errors
+      }
+      if (this.sourceUrlInput) {
+        this.sourceUrlInput.value = "";
+      }
+      this.applyGeoJsonSource(resolveGeoJsonSource(""), { persist: false, syncGitHubInputs: true });
+    }
+  }
+
+  applyGeoJsonSource(source, { persist = true, syncGitHubInputs = true } = {}) {
+    this.geoJsonSource = source;
+    if (persist) {
+      try {
+        if (source.isCustom) {
+          window.localStorage.setItem(CUSTOM_GEOJSON_URL_KEY, source.rawInput);
+        } else {
+          window.localStorage.removeItem(CUSTOM_GEOJSON_URL_KEY);
+        }
+      } catch {
+        // Ignore storage errors
+      }
+    }
+
+    if (syncGitHubInputs && source.repoTarget) {
+      if (this.ownerInput) this.ownerInput.value = source.repoTarget.owner;
+      if (this.repoInput) this.repoInput.value = source.repoTarget.repo;
+      if (this.branchInput) this.branchInput.value = source.repoTarget.branch;
+    }
+
+    this.updateSourceUI();
+    this.updateUploadAvailability();
+  }
+
+  updateSourceUI() {
+    const isCustom = Boolean(this.geoJsonSource?.isCustom);
+    if (this.sourceBadgeEl) {
+      this.sourceBadgeEl.hidden = !isCustom;
+    }
+    if (this.openSourceSettingsBtn) {
+      this.openSourceSettingsBtn.classList.toggle("is-active", isCustom);
+    }
+    if (this.sourceCurrentEl) {
+      this.sourceCurrentEl.textContent = isCustom
+        ? `Aktiv (Custom): ${this.geoJsonSource.displayLabel} (${this.geoJsonSource.fetchUrl})`
+        : `Aktiv: ${DEFAULT_REPO_OWNER}/${DEFAULT_REPO_NAME} (${DEFAULT_REPO_GEOJSON_PATH} · Standard)`;
+    }
+    if (this.sourceResetBtn) {
+      this.sourceResetBtn.disabled = !isCustom;
+    }
+  }
+
+  toggleSourceSettings(forceOpen) {
+    if (!this.sourcePopoverEl || !this.openSourceSettingsBtn) return;
+    const nextOpen = typeof forceOpen === "boolean" ? forceOpen : this.sourcePopoverEl.hidden;
+    this.sourcePopoverEl.hidden = !nextOpen;
+    this.openSourceSettingsBtn.setAttribute("aria-expanded", String(nextOpen));
+    if (nextOpen) {
+      if (this.sourceUrlInput) {
+        this.sourceUrlInput.value = this.geoJsonSource?.isCustom ? this.geoJsonSource.rawInput : "";
+        this.sourceUrlInput.focus();
+      }
+    }
+  }
+
+  closeSourceSettings() {
+    if (!this.sourcePopoverEl || !this.openSourceSettingsBtn) return;
+    this.sourcePopoverEl.hidden = true;
+    this.openSourceSettingsBtn.setAttribute("aria-expanded", "false");
+  }
+
+  hasUnsavedChanges() {
+    if (!this.uploadOriginalCollection || !this.uploadBaselineCollection) return false;
+    return JSON.stringify(serializeCollection(
+      this.collection,
+      this.uploadOriginalCollection,
+      this.uploadBaselineCollection
+    )) !== JSON.stringify(this.uploadOriginalCollection);
+  }
+
+  getEditWriteProtectionState() {
+    if (!this.isEditMode || !this.geoJsonSource?.isCustom) {
+      return { blocked: false, message: "" };
+    }
+    if (this.geoJsonSource.isExternalReadOnly || !this.geoJsonSource.repoTarget) {
+      return {
+        blocked: true,
+        message: "Externe GeoJSON-Quelle aktiv (Read-Only): Upload nach GitHub ist deaktiviert."
+      };
+    }
+    const target = this.getGitHubTarget();
+    const expected = this.geoJsonSource.repoTarget;
+    const matchesTarget =
+      target.owner === expected.owner &&
+      target.repo === expected.repo &&
+      target.branch === expected.branch &&
+      target.path === expected.path;
+    if (!matchesTarget) {
+      return {
+        blocked: true,
+        message: `Aktive GeoJSON-Quelle (${expected.owner}/${expected.repo}@${expected.branch}) weicht vom konfigurierten GitHub-Ziel (${target.owner}/${target.repo}@${target.branch}) ab. Upload ist gesperrt.`
+      };
+    }
+    return { blocked: false, message: "" };
+  }
+
+  async handleSourceSubmit(event) {
+    event.preventDefault();
+    const rawValue = this.sourceUrlInput?.value || "";
+    let nextSource;
+    try {
+      nextSource = resolveGeoJsonSource(rawValue);
+    } catch (err) {
+      if (this.sourceStatusEl) {
+        this.sourceStatusEl.textContent = err.message;
+      }
+      return;
+    }
+
+    if (
+      this.isEditMode &&
+      this.hasUnsavedChanges() &&
+      !window.confirm("Es gibt ungespeicherte Änderungen. Datenquelle trotzdem wechseln und lokale Änderungen verwerfen?")
+    ) {
+      return;
+    }
+
+    if (this.sourceStatusEl) {
+      this.sourceStatusEl.textContent = "Lade GeoJSON-Datenquelle...";
+    }
+
+    this.applyGeoJsonSource(nextSource, { persist: true, syncGitHubInputs: true });
+    this.selectedFilterProfile = "__ALL__";
+    if (this.entryDrawer && !this.entryDrawer.hidden) {
+      this.closeDrawer();
+    } else {
+      this.cancelDrawMode();
+      this.selectedFeatureId = null;
+    }
+
+    const loaded = await this.loadInitialData();
+    if (loaded) {
+      if (this.sourceUrlInput) {
+        this.sourceUrlInput.value = nextSource.isCustom ? nextSource.rawInput : "";
+      }
+      if (this.sourceStatusEl) {
+        this.sourceStatusEl.textContent = nextSource.isCustom
+          ? `Custom-Quelle geladen: ${nextSource.displayLabel}`
+          : `Standard-Quelle (${DEFAULT_REPO_OWNER}/${DEFAULT_REPO_NAME}) aktiv.`;
+      }
+      this.closeSourceSettings();
+      this.showToast(
+        nextSource.isCustom
+          ? `Datenquelle gewechselt: ${nextSource.displayLabel}`
+          : `Standard-Datenquelle (${DEFAULT_REPO_OWNER}/${DEFAULT_REPO_NAME}) geladen.`
+      );
+    }
+  }
+
+  async resetGeoJsonSource() {
+    if (
+      this.isEditMode &&
+      this.hasUnsavedChanges() &&
+      !window.confirm("Es gibt ungespeicherte Änderungen. Auf Standard-Quelle zurücksetzen und lokale Änderungen verwerfen?")
+    ) {
+      return;
+    }
+
+    if (this.sourceUrlInput) {
+      this.sourceUrlInput.value = "";
+    }
+    const defaultSource = resolveGeoJsonSource("");
+    this.applyGeoJsonSource(defaultSource, { persist: true, syncGitHubInputs: true });
+    this.selectedFilterProfile = "__ALL__";
+    if (this.entryDrawer && !this.entryDrawer.hidden) {
+      this.closeDrawer();
+    } else {
+      this.cancelDrawMode();
+      this.selectedFeatureId = null;
+    }
+
+    const loaded = await this.loadInitialData();
+    if (loaded) {
+      if (this.sourceStatusEl) {
+        this.sourceStatusEl.textContent = `Auf Standard (${DEFAULT_REPO_OWNER}/${DEFAULT_REPO_NAME}) zurückgesetzt.`;
+      }
+      this.closeSourceSettings();
+      this.showToast(`Standard-Datenquelle (${DEFAULT_REPO_OWNER}/${DEFAULT_REPO_NAME}) wiederhergestellt.`);
     }
   }
 
@@ -296,6 +541,28 @@ class TravelMapApp {
       this.renderMap();
     });
 
+    // GeoJSON data source settings popover
+    this.openSourceSettingsBtn?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      this.toggleSourceSettings();
+    });
+    this.closeSourceSettingsBtns.forEach((btn) => {
+      btn.addEventListener("click", () => this.closeSourceSettings());
+    });
+    this.sourceFormEl?.addEventListener("submit", (e) => this.handleSourceSubmit(e));
+    this.sourceResetBtn?.addEventListener("click", () => this.resetGeoJsonSource());
+    this.sourceResetInlineBtn?.addEventListener("click", () => this.resetGeoJsonSource());
+    document.addEventListener("click", (e) => {
+      if (
+        this.sourcePopoverEl &&
+        !this.sourcePopoverEl.hidden &&
+        this.sourceControlEl &&
+        !this.sourceControlEl.contains(e.target)
+      ) {
+        this.closeSourceSettings();
+      }
+    });
+
     // Editor toolbar
     this.openProfilePickerBtn?.addEventListener("click", () => {
       this.renderProfilePicker();
@@ -310,6 +577,7 @@ class TravelMapApp {
 
     // GitHub modal
     this.openGhModalBtn?.addEventListener("click", () => {
+      this.updateUploadAvailability();
       if (this.ghModal) this.ghModal.hidden = false;
     });
     this.closeGhModalBtns.forEach((btn) => {
@@ -320,6 +588,9 @@ class TravelMapApp {
     this.ghModal?.addEventListener("click", (e) => {
       if (e.target === this.ghModal) this.ghModal.hidden = true;
     });
+    this.ownerInput?.addEventListener("input", () => this.updateUploadAvailability());
+    this.repoInput?.addEventListener("input", () => this.updateUploadAvailability());
+    this.branchInput?.addEventListener("input", () => this.updateUploadAvailability());
     this.tokenInput?.addEventListener("change", () => this.persistToken());
     this.rememberCheckbox?.addEventListener("change", () => this.persistToken());
     this.clearTokenBtn?.addEventListener("click", () => {
@@ -398,7 +669,10 @@ class TravelMapApp {
 
     document.addEventListener("keydown", (e) => {
       if (e.key !== "Escape") return;
-      if (this.lightboxModal && !this.lightboxModal.hidden) {
+      if (this.sourcePopoverEl && !this.sourcePopoverEl.hidden) {
+        this.closeSourceSettings();
+        this.openSourceSettingsBtn?.focus();
+      } else if (this.lightboxModal && !this.lightboxModal.hidden) {
         this.closeLightbox();
       } else if (this.pickerModal && !this.pickerModal.hidden) {
         this.closePhotoPicker();
@@ -417,30 +691,43 @@ class TravelMapApp {
   }
 
   async loadInitialData() {
+    const source = this.geoJsonSource || resolveGeoJsonSource("");
+    this.uploadOriginalCollection = null;
+    this.uploadBaselineCollection = null;
+    this.uploadBaselineFeatures = null;
+
+    let loaded = false;
     try {
-      const res = await fetch(GEOJSON_URL, { cache: "no-store" });
-      if (res.ok) {
-        const raw = await res.json();
-        this.collection = normalizeCollection(raw);
-        this.uploadOriginalCollection = JSON.parse(JSON.stringify(raw));
-      } else {
-        this.collection = normalizeCollection({ type: "FeatureCollection", profiles: {}, features: [] });
+      const res = await fetch(source.fetchUrl, { cache: "no-store" });
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status} beim Laden von ${source.fetchUrl}`);
       }
-    } catch {
+      const raw = await res.json();
+      validateGeoJson(raw);
+      this.collection = normalizeCollection(raw);
+      this.uploadOriginalCollection = JSON.parse(JSON.stringify(raw));
+      loaded = true;
+    } catch (err) {
       this.collection = normalizeCollection({ type: "FeatureCollection", profiles: {}, features: [] });
+      const errorMsg = `GeoJSON konnte nicht geladen werden (${source.displayLabel}): ${err.message}`;
+      if (this.sourceStatusEl) {
+        this.sourceStatusEl.textContent = errorMsg;
+      }
+      this.showToast(errorMsg);
     }
+
     this.syncProfileControls();
     if (this.uploadOriginalCollection) {
       this.uploadBaselineCollection = JSON.parse(JSON.stringify(this.collection));
       this.uploadBaselineFeatures = this.uploadBaselineCollection.features;
-    } else if (this.isEditMode) {
-      this.showToast("Die Daten konnten nicht geladen werden. Bitte die Seite neu laden.");
     }
     this.updateUploadAvailability();
-    this.renderMap();
-    if (this.isEditMode && this.profilePicker) {
+    this.renderMap(true);
+    if (this.isEditMode && this.profilePicker && !this._initialProfilePickerShown) {
+      this._initialProfilePickerShown = true;
       this.profilePicker.hidden = false;
     }
+    return loaded;
   }
 
   resolveFeatureProfileName(feat) {
@@ -1445,9 +1732,9 @@ class TravelMapApp {
   }
 
   createMediaClient() {
-    const owner = this.ownerInput?.value.trim() || "dumpeldown";
-    const repo = this.repoInput?.value.trim() || "jessemail";
-    const branch = this.branchInput?.value.trim() || "main";
+    const owner = this.ownerInput?.value.trim() || DEFAULT_REPO_OWNER;
+    const repo = this.repoInput?.value.trim() || DEFAULT_REPO_NAME;
+    const branch = this.branchInput?.value.trim() || DEFAULT_REPO_BRANCH;
     const token = this.tokenInput?.value.trim() || "";
     const repoKey = `${owner}/${repo}@${branch}:${Boolean(token)}`;
 
@@ -1719,10 +2006,10 @@ class TravelMapApp {
 
   getGitHubTarget() {
     return {
-      owner: this.ownerInput?.value.trim() || "dumpeldown",
-      repo: this.repoInput?.value.trim() || "jessemail",
-      branch: this.branchInput?.value.trim() || "main",
-      path: REPO_GEOJSON_PATH
+      owner: this.ownerInput?.value.trim() || DEFAULT_REPO_OWNER,
+      repo: this.repoInput?.value.trim() || DEFAULT_REPO_NAME,
+      branch: this.branchInput?.value.trim() || DEFAULT_REPO_BRANCH,
+      path: this.geoJsonSource?.repoTarget?.path || DEFAULT_REPO_GEOJSON_PATH
     };
   }
 
@@ -1740,23 +2027,37 @@ class TravelMapApp {
 
   openUploadConfirmation() {
     this.updateUploadAvailability();
+    const writeProtection = this.getEditWriteProtectionState();
+    if (writeProtection.blocked) {
+      this.showToast(writeProtection.message);
+      return;
+    }
     if (!this.uploadConfirmation || this.pushBtn?.disabled) return;
     this.renderUploadSummary();
     this.uploadConfirmation.hidden = false;
   }
 
   updateUploadAvailability() {
+    const writeProtection = this.getEditWriteProtectionState();
+    if (this.sourceReadonlyBannerEl) {
+      this.sourceReadonlyBannerEl.hidden = !writeProtection.blocked;
+    }
+    if (this.sourceReadonlyTextEl) {
+      this.sourceReadonlyTextEl.textContent = writeProtection.message;
+    }
+    if (this.ghSourceWarningEl) {
+      this.ghSourceWarningEl.hidden = !writeProtection.blocked;
+      this.ghSourceWarningEl.textContent = writeProtection.message;
+    }
+
     if (!this.pushBtn && !this.confirmUploadBtn) return;
     const hasBaseline = Boolean(this.uploadOriginalCollection && this.uploadBaselineCollection);
-    const hasChanges = hasBaseline && JSON.stringify(serializeCollection(
-      this.collection,
-      this.uploadOriginalCollection,
-      this.uploadBaselineCollection
-    )) !== JSON.stringify(this.uploadOriginalCollection);
-    const disabled = this.isUploading || !hasChanges;
+    const hasChanges = this.hasUnsavedChanges();
+    const disabled = this.isUploading || writeProtection.blocked || !hasChanges;
     const title = this.isUploading ? "Upload läuft" :
-      (!hasBaseline ? "Daten konnten nicht geladen werden – bitte Seite neu laden" :
-        (hasChanges ? "Änderungen hochladen" : "Keine Änderungen zum Hochladen"));
+      (writeProtection.blocked ? writeProtection.message :
+        (!hasBaseline ? "Daten konnten nicht geladen werden – bitte Seite neu laden" :
+          (hasChanges ? "Änderungen hochladen" : "Keine Änderungen zum Hochladen")));
     if (this.pushBtn) {
       this.pushBtn.disabled = disabled;
       this.pushBtn.title = title;
@@ -1954,6 +2255,11 @@ class TravelMapApp {
 
   async pushToGitHub() {
     if (this.isUploading) return;
+    const writeProtection = this.getEditWriteProtectionState();
+    if (writeProtection.blocked) {
+      this.showToast(writeProtection.message);
+      return;
+    }
     const token = this.tokenInput?.value.trim();
     if (!token) {
       if (this.ghModal) this.ghModal.hidden = false;
