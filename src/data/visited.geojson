@@ -7708,7 +7708,7 @@
         "name": "The World Record Attempt at Doing Nothing with Alvin Lau",
         "category": "street",
         "visitedAt": "2026-11-28",
-        "notes": "Test",
+        "notes": "Organisiert von Jalan Tikus\n@ https://www.instagram.com/jln__tikus/",
         "profileId": "jurek",
         "profileName": "Jurek",
         "profileColor": "#f97316",
@@ -7716,7 +7716,65 @@
         "profile": "Jurek",
         "color": "#f97316",
         "date": "2026-11-28",
-        "photo": ""
+        "photo": "/assets/img/optimized/78584-1200w.jpeg",
+        "photos": [
+          {
+            "path": "src/assets/img/uploads/78584.jpg",
+            "url": "/assets/img/optimized/78584-1200w.jpeg",
+            "rawUrl": "https://raw.githubusercontent.com/dumpeldown/jessemail/main/src/assets/img/uploads/78584.jpg",
+            "name": "78584.jpg",
+            "blogUrl": "/travel/2026-10-19-malaysia-melting-pot-of-cultures/#28-11-2026-imagine:~:text=28.11.2026%20%2D%20Imagine",
+            "blogTitle": "Malaysia - Melting Pot of Cultures — 28.11.2026 - Imagine"
+          },
+          {
+            "path": "src/assets/img/uploads/78572.jpg",
+            "url": "/assets/img/optimized/78572-1200w.jpeg",
+            "rawUrl": "https://raw.githubusercontent.com/dumpeldown/jessemail/main/src/assets/img/uploads/78572.jpg",
+            "name": "78572.jpg",
+            "blogUrl": "/travel/2026-10-19-malaysia-melting-pot-of-cultures/#28-11-2026-imagine:~:text=28.11.2026%20%2D%20Imagine",
+            "blogTitle": "Malaysia - Melting Pot of Cultures — 28.11.2026 - Imagine"
+          },
+          {
+            "path": "src/assets/img/uploads/78559.jpg",
+            "url": "/assets/img/optimized/78559-1200w.jpeg",
+            "rawUrl": "https://raw.githubusercontent.com/dumpeldown/jessemail/main/src/assets/img/uploads/78559.jpg",
+            "name": "78559.jpg",
+            "blogUrl": "/travel/2026-10-19-malaysia-melting-pot-of-cultures/#28-11-2026-imagine:~:text=28.11.2026%20%2D%20Imagine",
+            "blogTitle": "Malaysia - Melting Pot of Cultures — 28.11.2026 - Imagine"
+          },
+          {
+            "path": "src/assets/img/uploads/78553.jpg",
+            "url": "/assets/img/optimized/78553-1200w.jpeg",
+            "rawUrl": "https://raw.githubusercontent.com/dumpeldown/jessemail/main/src/assets/img/uploads/78553.jpg",
+            "name": "78553.jpg",
+            "blogUrl": "/travel/2026-10-19-malaysia-melting-pot-of-cultures/#28-11-2026-imagine:~:text=28.11.2026%20%2D%20Imagine",
+            "blogTitle": "Malaysia - Melting Pot of Cultures — 28.11.2026 - Imagine"
+          },
+          {
+            "path": "src/assets/img/uploads/78548.jpg",
+            "url": "/assets/img/optimized/78548-1200w.jpeg",
+            "rawUrl": "https://raw.githubusercontent.com/dumpeldown/jessemail/main/src/assets/img/uploads/78548.jpg",
+            "name": "78548.jpg",
+            "blogUrl": "/travel/2026-10-19-malaysia-melting-pot-of-cultures/#28-11-2026-imagine:~:text=28.11.2026%20%2D%20Imagine",
+            "blogTitle": "Malaysia - Melting Pot of Cultures — 28.11.2026 - Imagine"
+          },
+          {
+            "path": "src/assets/img/uploads/78529.jpg",
+            "url": "/assets/img/optimized/78529-1200w.jpeg",
+            "rawUrl": "https://raw.githubusercontent.com/dumpeldown/jessemail/main/src/assets/img/uploads/78529.jpg",
+            "name": "78529.jpg",
+            "blogUrl": "/travel/2026-10-19-malaysia-melting-pot-of-cultures/#28-11-2026-imagine:~:text=28.11.2026%20%2D%20Imagine",
+            "blogTitle": "Malaysia - Melting Pot of Cultures — 28.11.2026 - Imagine"
+          },
+          {
+            "path": "src/assets/img/uploads/78542.jpg",
+            "url": "/assets/img/optimized/78542-1200w.jpeg",
+            "rawUrl": "https://raw.githubusercontent.com/dumpeldown/jessemail/main/src/assets/img/uploads/78542.jpg",
+            "name": "78542.jpg",
+            "blogUrl": "/travel/2026-10-19-malaysia-melting-pot-of-cultures/#28-11-2026-imagine:~:text=28.11.2026%20%2D%20Imagine",
+            "blogTitle": "Malaysia - Melting Pot of Cultures — 28.11.2026 - Imagine"
+          }
+        ]
       }
     },
     {
