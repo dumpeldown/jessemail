@@ -108,6 +108,8 @@ class TravelMapApp {
     this.draftPhotos = [];
     this.selectedFeatureId = null;
     this.pendingInitialFeatureId = readFeatureIdFromUrl();
+    this.activeFocusFeatureId = null;
+    this.renderedFeatureItems = [];
     this.geometryDraft = null;
     this.geometryEditing = false;
     this.geometryMarkers = [];
@@ -550,6 +552,20 @@ class TravelMapApp {
     this.featureLayerGroup = window.L.layerGroup().addTo(this.map);
     this.draftLayerGroup = window.L.layerGroup().addTo(this.map);
 
+    this.map.on("popupclose", () => {
+      if (this.activeFocusFeatureId) {
+        this.clearFeatureFocus({ clearUrl: true });
+      }
+    });
+
+    if (!this.isEditMode) {
+      this.map.on("click", () => {
+        if (this.activeFocusFeatureId) {
+          this.clearFeatureFocus({ clearUrl: true });
+        }
+      });
+    }
+
     if (this.isEditMode) {
       initMapSearch(this.root, this.map);
       this.map.on("click", (e) => this.handleMapClick(e));
@@ -712,6 +728,8 @@ class TravelMapApp {
         this.finishGeometryEditing(true);
       } else if (this.entryDrawer && !this.entryDrawer.hidden) {
         this.closeDrawer();
+      } else if (this.activeFocusFeatureId) {
+        this.clearFeatureFocus({ clearUrl: true, closePopup: true });
       }
     });
   }
@@ -881,6 +899,7 @@ class TravelMapApp {
     if (!this.getProfileNames().includes(name)) return;
     this.activeProfile = name;
     this.selectedFeatureId = null;
+    this.activeFocusFeatureId = null;
     this.cancelDrawMode();
     this.clearFeatureForm();
     if (this.entryDrawer) this.entryDrawer.hidden = true;
@@ -1079,11 +1098,107 @@ class TravelMapApp {
     writeFeatureIdToUrl(this.getFeatureLinkId(feat));
   }
 
+  applyFeatureFocusState(targetFeatureId = null) {
+    const focusId = String(targetFeatureId || "").trim();
+    this.activeFocusFeatureId = focusId || null;
+    const hasFocus = Boolean(this.activeFocusFeatureId);
+
+    this.renderedFeatureItems.forEach((item) => {
+      const isFocused = hasFocus && item.id === this.activeFocusFeatureId;
+      const isDimmed = hasFocus && !isFocused;
+
+      if (item.polyline && typeof item.polyline.setStyle === "function") {
+        if (!hasFocus) {
+          item.polyline.setStyle(item.baseLineStyle);
+        } else if (isFocused) {
+          item.polyline.setStyle({
+            ...item.baseLineStyle,
+            weight: Math.max((item.baseLineStyle.weight || 5) + 2, 7),
+            opacity: 0.96
+          });
+        } else {
+          item.polyline.setStyle({
+            ...item.baseLineStyle,
+            weight: Math.max((item.baseLineStyle.weight || 5) - 2, 3),
+            opacity: 0.22
+          });
+        }
+      }
+
+      if (item.circleMarker && typeof item.circleMarker.setStyle === "function") {
+        if (!hasFocus) {
+          item.circleMarker.setStyle(item.baseCircleStyle);
+        } else if (isFocused) {
+          item.circleMarker.setStyle({
+            ...item.baseCircleStyle,
+            radius: Math.max((item.baseCircleStyle.radius || 8) + 2, 10),
+            opacity: 1,
+            fillOpacity: 1
+          });
+        } else {
+          item.circleMarker.setStyle({
+            ...item.baseCircleStyle,
+            opacity: 0.25,
+            fillOpacity: 0.22
+          });
+        }
+      }
+
+      item.markers.forEach((marker) => {
+        const el = marker?.getElement?.();
+        if (el?.classList) {
+          el.classList.toggle("tmap-focus-dimmed", isDimmed);
+          el.classList.toggle("tmap-focus-active", isFocused);
+        }
+      });
+
+      if (isFocused) {
+        if (item.polyline && typeof item.polyline.bringToFront === "function") {
+          item.polyline.bringToFront();
+        }
+        if (item.circleMarker && typeof item.circleMarker.bringToFront === "function") {
+          item.circleMarker.bringToFront();
+        }
+        item.markers.forEach((marker) => {
+          if (typeof marker.setZIndexOffset === "function") {
+            marker.setZIndexOffset(500);
+          }
+        });
+      } else {
+        item.markers.forEach((marker) => {
+          if (typeof marker.setZIndexOffset === "function") {
+            marker.setZIndexOffset(0);
+          }
+        });
+      }
+    });
+  }
+
+  focusFeature(feat, { updateUrl = true } = {}) {
+    if (!feat) return;
+    if (updateUrl) {
+      this.setFeatureUrlParam(feat);
+    }
+    this.applyFeatureFocusState(feat.id);
+  }
+
+  clearFeatureFocus({ clearUrl = true, closePopup = false } = {}) {
+    this.activeFocusFeatureId = null;
+    this.applyFeatureFocusState(null);
+    if (clearUrl) {
+      writeFeatureIdToUrl("");
+    }
+    if (closePopup && this.map) {
+      this.map.closePopup();
+    }
+  }
+
   renderMap(fitBounds = true) {
     if (!this.map || !this.featureLayerGroup) {
       return;
     }
     this.featureLayerGroup.clearLayers();
+    this.renderedFeatureItems = [];
 
     const initialTargetId = this.pendingInitialFeatureId;
     if (initialTargetId) {
@@ -1121,70 +1236,88 @@ class TravelMapApp {
       const props = feat.properties || {};
       const photos = this.getFeaturePhotos(feat);
       const isInitialTarget = Boolean(initialTargetFeature && feat === initialTargetFeature);
+      const renderedItem = {
+        id: feat.id,
+        polyline: null,
+        baseLineStyle: null,
+        circleMarker: null,
+        baseCircleStyle: null,
+        markers: []
+      };
+
+      const handleFeatureSelect = () => {
+        this.focusFeature(feat, { updateUrl: true });
+        if (this.isEditMode) {
+          this.selectFeature(feat.id);
+        }
+      };
 
       if (feat.geometry.type === "Point") {
         const [lon, lat] = feat.geometry.coordinates;
         if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
-        const marker = photos.length > 0
-          ? window.L.marker([lat, lon], {
-              icon: this.createPhotoMarkerIcon(photos, props.title || props.name || "Location", color)
-            })
-          : window.L.circleMarker([lat, lon], {
-              radius: 8,
-              fillColor: color,
-              color: "#0f172a",
-              weight: 2,
-              opacity: 1,
-              fillOpacity: 0.9
-            });
-        marker.bindPopup(() => this.buildPopupNode(feat, color));
-        marker.on("click", () => {
-          this.setFeatureUrlParam(feat);
-          if (this.isEditMode) {
-            this.selectFeature(feat.id);
-          }
-        });
-        marker.addTo(this.featureLayerGroup);
+        let popupOpenTarget = null;
+        if (photos.length > 0) {
+          const marker = window.L.marker([lat, lon], {
+            icon: this.createPhotoMarkerIcon(photos, props.title || props.name || "Location", color)
+          });
+          marker.bindPopup(() => this.buildPopupNode(feat, color));
+          marker.on("click", handleFeatureSelect);
+          marker.addTo(this.featureLayerGroup);
+          renderedItem.markers.push(marker);
+          popupOpenTarget = marker;
+        } else {
+          const baseCircleStyle = {
+            radius: 8,
+            fillColor: color,
+            color: "#0f172a",
+            weight: 2,
+            opacity: 1,
+            fillOpacity: 0.9
+          };
+          const circle = window.L.circleMarker([lat, lon], baseCircleStyle);
+          circle.bindPopup(() => this.buildPopupNode(feat, color));
+          circle.on("click", handleFeatureSelect);
+          circle.addTo(this.featureLayerGroup);
+          renderedItem.circleMarker = circle;
+          renderedItem.baseCircleStyle = baseCircleStyle;
+          popupOpenTarget = circle;
+        }
+        this.renderedFeatureItems.push(renderedItem);
         bounds.push([lat, lon]);
         if (isInitialTarget) {
-          focusedTarget = { layer: marker, bounds: [[lat, lon]] };
+          focusedTarget = { feat, layer: popupOpenTarget, bounds: [[lat, lon]] };
         }
       } else if (feat.geometry.type === "LineString") {
         const latLngs = feat.geometry.coordinates
           .map(([lon, lat]) => [lat, lon])
           .filter(([lat, lon]) => Number.isFinite(lat) && Number.isFinite(lon));
         if (latLngs.length < 2) return;
-        const line = window.L.polyline(latLngs, {
+        const baseLineStyle = {
           color,
           weight: 5,
           opacity: 0.85
-        });
+        };
+        const line = window.L.polyline(latLngs, baseLineStyle);
         line.bindPopup(() => this.buildPopupNode(feat, color));
-        line.on("click", () => {
-          this.setFeatureUrlParam(feat);
-          if (this.isEditMode) {
-            this.selectFeature(feat.id);
-          }
-        });
+        line.on("click", handleFeatureSelect);
         line.addTo(this.featureLayerGroup);
+        renderedItem.polyline = line;
+        renderedItem.baseLineStyle = baseLineStyle;
         let focusLayer = line;
         if (photos.length > 0) {
           const marker = window.L.marker(this.getTrackMidpoint(latLngs), {
             icon: this.createPhotoMarkerIcon(photos, props.title || props.name || "Track", color)
           });
           marker.bindPopup(() => this.buildPopupNode(feat, color));
-          marker.on("click", () => {
-            this.setFeatureUrlParam(feat);
-            if (this.isEditMode) {
-              this.selectFeature(feat.id);
-            }
-          });
+          marker.on("click", handleFeatureSelect);
           marker.addTo(this.featureLayerGroup);
+          renderedItem.markers.push(marker);
           focusLayer = marker;
         }
+        this.renderedFeatureItems.push(renderedItem);
         latLngs.forEach((pt) => bounds.push(pt));
         if (isInitialTarget) {
-          focusedTarget = { layer: focusLayer, bounds: latLngs };
+          focusedTarget = { feat, layer: focusLayer, bounds: latLngs };
         }
       }
     });
@@ -1195,11 +1328,14 @@ class TravelMapApp {
       } else {
         this.map.fitBounds(focusedTarget.bounds, { padding: [48, 48], maxZoom: 15 });
       }
-      this.setFeatureUrlParam(initialTargetFeature);
+      this.focusFeature(focusedTarget.feat, { updateUrl: true });
       focusedTarget.layer.openPopup();
     } else {
       if (initialTargetId) {
         this.showToast("Referenzierter Eintrag wurde nicht gefunden.");
+      }
+      if (this.activeFocusFeatureId) {
+        this.applyFeatureFocusState(this.activeFocusFeatureId);
       }
       if (fitBounds && bounds.length > 0 && !this.drawMode) {
         this.map.fitBounds(bounds, { padding: [32, 32], maxZoom: 15 });
@@ -1325,6 +1461,7 @@ class TravelMapApp {
     const hadGeometryDraft = Boolean(this.geometryDraft);
     this.cancelDrawMode();
     this.selectedFeatureId = null;
+    this.clearFeatureFocus({ clearUrl: true, closePopup: false });
     if (this.deleteSelectedBtn) this.deleteSelectedBtn.disabled = true;
     if (hadGeometryDraft) this.renderMap(false);
   }
@@ -1380,7 +1517,7 @@ class TravelMapApp {
     this.cancelDrawMode();
     if (hadGeometryDraft) this.renderMap(false);
     this.selectedFeatureId = featureId;
-    this.setFeatureUrlParam(feat);
+    this.focusFeature(feat, { updateUrl: true });
     if (this.deleteSelectedBtn) this.deleteSelectedBtn.disabled = !feat;
 
     const props = feat.properties || {};
@@ -1549,6 +1686,7 @@ class TravelMapApp {
     const hadGeometryDraft = Boolean(this.geometryDraft);
     this.cancelDrawMode();
     this.selectedFeatureId = null;
+    this.clearFeatureFocus({ clearUrl: true, closePopup: true });
     if (hadGeometryDraft) this.renderMap(false);
     if (this.deleteSelectedBtn) this.deleteSelectedBtn.disabled = true;
     this.clearFeatureForm();
@@ -1743,6 +1881,7 @@ class TravelMapApp {
       this.collection.features.push(newFeat);
       this.cancelDrawMode();
       this.selectedFeatureId = null;
+      this.clearFeatureFocus({ clearUrl: true, closePopup: false });
       if (this.entryDrawer) this.entryDrawer.hidden = true;
       this.showToast("Eintrag übernommen (noch nicht gepusht).");
     } else if (this.selectedFeatureId) {
@@ -1782,6 +1921,7 @@ class TravelMapApp {
       }
       this.cancelDrawMode();
       this.selectedFeatureId = null;
+      this.clearFeatureFocus({ clearUrl: true, closePopup: false });
       if (this.entryDrawer) this.entryDrawer.hidden = true;
       this.showToast("Änderung übernommen (noch nicht gepusht).");
     } else {
@@ -1808,6 +1948,7 @@ class TravelMapApp {
     this.collection.features = this.collection.features.filter((f) => f.id !== this.selectedFeatureId);
     this.cancelDrawMode();
     this.selectedFeatureId = null;
+    this.activeFocusFeatureId = null;
     if (this.deleteSelectedBtn) this.deleteSelectedBtn.disabled = true;
     this.clearFeatureForm();
     if (this.entryDrawer) this.entryDrawer.hidden = true;

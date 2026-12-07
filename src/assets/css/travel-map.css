@@ -756,11 +756,28 @@ body.travel-map-fullscreen > main {
   box-shadow: 0 3px 10px rgba(15, 23, 42, 0.38);
   background: #ffffff;
   position: relative;
-  transition: transform 0.15s ease;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
 }
 
 .tmap-photo-pin:hover {
   transform: scale(1.08);
+}
+
+.tmap-focus-dimmed {
+  opacity: 0.25 !important;
+  filter: saturate(0.4);
+  transition: opacity 0.2s ease, filter 0.2s ease, transform 0.2s ease;
+}
+
+.tmap-focus-active {
+  opacity: 1 !important;
+  filter: none;
+  transition: opacity 0.2s ease, filter 0.2s ease, transform 0.2s ease;
+}
+
+.tmap-focus-active .tmap-photo-pin {
+  transform: scale(1.14);
+  box-shadow: 0 0 0 3px #ffffff, 0 0 0 6px var(--tmap-accent), 0 8px 20px rgba(15, 23, 42, 0.5);
 }
 
 .tmap-photo-pin__inner {
