@@ -1,8 +1,46 @@
 ---
 layout: layouts/base.njk
 title: Malaysia - Melting Pot of Cultures
-date: 2026-12-06
+date: 2026-12-13
 ---
+
+# Bilder der letzten Tage folgen 🙏🏼
+
+# 13.12.2026 - Loco Loco
+
+Endlich Ausbruch aus der Zelle.
+
+Ciao Jogja.
+
+# 12.12.2026 - Grab Cat
+
+Jogja Touri Tour.
+Taman Sari - _Wasserschloss_
+
+
+# 11.12.2026 - Mario
+Borobudur.
+
+Prambanan.
+
+# 10.12.2026 - Bee
+
+Wandern am Mount Merbabu.
+
+# 9.12.2026 - Erstes Mal
+
+Erstes Mal Bintang (0.0).
+
+Erstes Mal Grab Bike.
+
+Erstes Mal Batik Art Scam.
+
+
+
+# 8.12.2026 - Coffee und Dim Sum
+
+
+# 7.12.2026 - Einfach Montag
 
 # 6.12.2026 - KLCFM
 
