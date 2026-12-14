@@ -1,46 +1,62 @@
 ---
 layout: layouts/base.njk
 title: Malaysia - Melting Pot of Cultures
-date: 2026-12-13
+date: 2026-12-14
 ---
-
-# Bilder der letzten Tage folgen 🙏🏼
 
 # 13.12.2026 - Loco Loco
 
 Endlich Ausbruch aus der Zelle.
+Nächstes Mal würde ich doch etwas mehr als 5€/Nacht investieren...
+![](/assets/img/uploads/81857.jpg)
 
 Ciao Jogja.
+![](/assets/img/uploads/81868.jpg)
 
 # 12.12.2026 - Grab Cat
 
-Jogja Touri Tour.
-Taman Sari - _Wasserschloss_
+![](/assets/img/uploads/81810.jpg)
 
+![](/assets/img/uploads/81643.jpg)
+
+Taman Sari - _Wasserschloss_
+![](/assets/img/uploads/81651.jpg)
 
 # 11.12.2026 - Mario
-Borobudur.
 
 Prambanan.
+![](/assets/img/uploads/017376bb-64fc-40d1-8a38-04ecd091c95b-1_all_46731.jpg)
+
+Borobudur.
+![](/assets/img/uploads/017376bb-64fc-40d1-8a38-04ecd091c95b-1_all_46599.jpg)
 
 # 10.12.2026 - Bee
 
 Wandern am Mount Merbabu.
 
+Blick auf Merapi, ein aktiver Vulkan!
+![](/assets/img/uploads/017376bb-64fc-40d1-8a38-04ecd091c95b-1_all_46521.jpg)
+
+![](/assets/img/uploads/81208.jpg)
+
 # 9.12.2026 - Erstes Mal
 
 Erstes Mal Bintang (0.0).
+![](/assets/img/uploads/017376bb-64fc-40d1-8a38-04ecd091c95b-1_all_46372.jpg)
 
 Erstes Mal Grab Bike.
+![](/assets/img/uploads/81690.jpg)
 
-Erstes Mal Batik Art Scam.
-
-
+Sonnenuntergang ist hier irgendwie besonders schön!
+![](/assets/img/uploads/017376bb-64fc-40d1-8a38-04ecd091c95b-1_all_46819.jpg)
 
 # 8.12.2026 - Coffee und Dim Sum
 
+![](/assets/img/uploads/017376bb-64fc-40d1-8a38-04ecd091c95b-1_all_46333.jpg)
 
 # 7.12.2026 - Einfach Montag
+
+![](/assets/img/uploads/017376bb-64fc-40d1-8a38-04ecd091c95b-1_all_46167.jpg)
 
 # 6.12.2026 - KLCFM
 
