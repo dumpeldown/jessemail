@@ -5900,7 +5900,7 @@
         "name": "Taman Jaya Park Walk",
         "category": "street",
         "visitedAt": "2026-11-25",
-        "notes": "GPX-Track (604 -> 58 Punkte)",
+        "notes": "Just walking",
         "profileId": "jurek",
         "profileName": "Jurek",
         "profileColor": "#f97316",
@@ -5908,7 +5908,17 @@
         "profile": "Jurek",
         "color": "#f97316",
         "date": "2026-11-25",
-        "photo": ""
+        "photo": "/assets/img/optimized/77586-1200w.jpeg",
+        "photos": [
+          {
+            "path": "src/assets/img/uploads/77586.jpg",
+            "url": "/assets/img/optimized/77586-1200w.jpeg",
+            "rawUrl": "https://raw.githubusercontent.com/dumpeldown/jessemail/main/src/assets/img/uploads/77586.jpg",
+            "name": "77586.jpg",
+            "blogUrl": "/travel/2026-10-19-malaysia-melting-pot-of-cultures/#19-11-2026-kaya-und-condor:~:text=19.11.2026%20%2D%20Kaya%20und%20Condor",
+            "blogTitle": "Malaysia - Melting Pot of Cultures — 19.11.2026 - Kaya und Condor"
+          }
+        ]
       }
     },
     {
@@ -9016,16 +9026,8 @@
         "profile": "Jurek",
         "color": "#f97316",
         "date": "2026-11-30",
-        "photo": "/assets/img/optimized/74481-1200w.jpeg",
+        "photo": "/assets/img/optimized/74392-1200w.jpeg",
         "photos": [
-          {
-            "path": "src/assets/img/uploads/74481.jpg",
-            "url": "/assets/img/optimized/74481-1200w.jpeg",
-            "rawUrl": "https://raw.githubusercontent.com/dumpeldown/jessemail/main/src/assets/img/uploads/74481.jpg",
-            "name": "74481.jpg",
-            "blogUrl": "/travel/2026-10-19-malaysia-melting-pot-of-cultures/#24-10-2026-off-duty-spiderman:~:text=24.10.2026%20%2D%20Off%2DDuty%20Spiderman",
-            "blogTitle": "Malaysia - Melting Pot of Cultures — 24.10.2026 - Off-Duty Spiderman"
-          },
           {
             "path": "src/assets/img/uploads/74392.jpg",
             "url": "/assets/img/optimized/74392-1200w.jpeg",
@@ -9709,7 +9711,17 @@
         "date": "2026-12-04",
         "visitedAt": "2026-12-04",
         "notes": "",
-        "photo": ""
+        "photo": "/assets/img/optimized/76628-1200w.jpeg",
+        "photos": [
+          {
+            "path": "src/assets/img/uploads/76628.jpg",
+            "url": "/assets/img/optimized/76628-1200w.jpeg",
+            "rawUrl": "https://raw.githubusercontent.com/dumpeldown/jessemail/main/src/assets/img/uploads/76628.jpg",
+            "name": "76628.jpg",
+            "blogUrl": "/travel/2026-10-19-malaysia-melting-pot-of-cultures/#12-11-2026-mutig-bleiben:~:text=12.11.2026%20%2D%20Mutig%20bleiben",
+            "blogTitle": "Malaysia - Melting Pot of Cultures — 12.11.2026 - Mutig bleiben"
+          }
+        ]
       }
     },
     {
@@ -14354,6 +14366,189 @@
         "visitedAt": "2026-12-17",
         "notes": "",
         "photo": ""
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "feat-1797475063604-uzmkp",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          102.250013,
+          2.178298
+        ]
+      },
+      "properties": {
+        "title": "Masjid Selat Viewpoint",
+        "name": "Masjid Selat Viewpoint",
+        "category": "place",
+        "profile": "Jurek",
+        "profileId": "jurek",
+        "profileName": "Jurek",
+        "color": "#f97316",
+        "profileColor": "#f97316",
+        "date": "2026-12-17",
+        "visitedAt": "2026-12-17",
+        "notes": "",
+        "photo": "/assets/img/optimized/74481-1200w.jpeg",
+        "photos": [
+          {
+            "path": "src/assets/img/uploads/74481.jpg",
+            "url": "/assets/img/optimized/74481-1200w.jpeg",
+            "rawUrl": "https://raw.githubusercontent.com/dumpeldown/jessemail/main/src/assets/img/uploads/74481.jpg",
+            "name": "74481.jpg",
+            "blogUrl": "/travel/2026-10-19-malaysia-melting-pot-of-cultures/#25-10-2026-malakka:~:text=25.10.2026%20%E2%80%93%20Malakka",
+            "blogTitle": "Malaysia - Melting Pot of Cultures — 25.10.2026 – Malakka"
+          }
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "feat-1797475097424-berbb",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          102.222548,
+          2.537012
+        ]
+      },
+      "properties": {
+        "title": "Gua Batu Maloi",
+        "name": "Gua Batu Maloi",
+        "category": "place",
+        "profile": "Jurek",
+        "profileId": "jurek",
+        "profileName": "Jurek",
+        "color": "#f97316",
+        "profileColor": "#f97316",
+        "date": "2026-12-17",
+        "visitedAt": "2026-12-17",
+        "notes": "",
+        "photo": "/assets/img/optimized/77813-1200w.jpeg",
+        "photos": [
+          {
+            "path": "src/assets/img/uploads/77813.jpg",
+            "url": "/assets/img/optimized/77813-1200w.jpeg",
+            "rawUrl": "https://raw.githubusercontent.com/dumpeldown/jessemail/main/src/assets/img/uploads/77813.jpg",
+            "name": "77813.jpg",
+            "blogUrl": "/travel/2026-10-19-malaysia-melting-pot-of-cultures/#21-11-2026-steinhohle:~:text=21.11.2026%20%2D%20Steinh%C3%B6hle",
+            "blogTitle": "Malaysia - Melting Pot of Cultures — 21.11.2026 - Steinhöhle"
+          },
+          {
+            "path": "src/assets/img/uploads/77775.jpg",
+            "url": "/assets/img/optimized/77775-1200w.jpeg",
+            "rawUrl": "https://raw.githubusercontent.com/dumpeldown/jessemail/main/src/assets/img/uploads/77775.jpg",
+            "name": "77775.jpg",
+            "blogUrl": "/travel/2026-10-19-malaysia-melting-pot-of-cultures/#21-11-2026-steinhohle:~:text=21.11.2026%20%2D%20Steinh%C3%B6hle",
+            "blogTitle": "Malaysia - Melting Pot of Cultures — 21.11.2026 - Steinhöhle"
+          }
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "feat-1797475154223-2vs06",
+      "geometry": {
+        "type": "LineString",
+        "coordinates": [
+          [
+            102.231216,
+            2.472851
+          ],
+          [
+            102.231839,
+            2.472594
+          ],
+          [
+            102.23171,
+            2.471693
+          ],
+          [
+            102.231624,
+            2.47105
+          ],
+          [
+            102.231538,
+            2.470386
+          ],
+          [
+            102.231495,
+            2.469635
+          ],
+          [
+            102.231517,
+            2.468756
+          ],
+          [
+            102.231302,
+            2.467427
+          ],
+          [
+            102.231367,
+            2.466591
+          ],
+          [
+            102.231302,
+            2.465948
+          ],
+          [
+            102.231023,
+            2.465305
+          ],
+          [
+            102.230766,
+            2.464383
+          ],
+          [
+            102.23053,
+            2.463418
+          ],
+          [
+            102.230186,
+            2.462496
+          ],
+          [
+            102.230079,
+            2.462111
+          ],
+          [
+            102.226346,
+            2.463826
+          ]
+        ]
+      },
+      "properties": {
+        "title": "Exploring Tampin",
+        "name": "Exploring Tampin",
+        "category": "street",
+        "profile": "Jurek",
+        "profileId": "jurek",
+        "profileName": "Jurek",
+        "color": "#f97316",
+        "profileColor": "#f97316",
+        "date": "2026-12-17",
+        "visitedAt": "2026-12-17",
+        "notes": "",
+        "photo": "/assets/img/optimized/77673-1200w.jpeg",
+        "photos": [
+          {
+            "path": "src/assets/img/uploads/77673.jpg",
+            "url": "/assets/img/optimized/77673-1200w.jpeg",
+            "rawUrl": "https://raw.githubusercontent.com/dumpeldown/jessemail/main/src/assets/img/uploads/77673.jpg",
+            "name": "77673.jpg",
+            "blogUrl": "/travel/2026-10-19-malaysia-melting-pot-of-cultures/#20-11-2026-kampung:~:text=20.11.2026%20%2D%20Kampung",
+            "blogTitle": "Malaysia - Melting Pot of Cultures — 20.11.2026 - Kampung"
+          },
+          {
+            "path": "src/assets/img/uploads/77668.jpg",
+            "url": "/assets/img/optimized/77668-1200w.jpeg",
+            "rawUrl": "https://raw.githubusercontent.com/dumpeldown/jessemail/main/src/assets/img/uploads/77668.jpg",
+            "name": "77668.jpg",
+            "blogUrl": "/travel/2026-10-19-malaysia-melting-pot-of-cultures/#20-11-2026-kampung:~:text=20.11.2026%20%2D%20Kampung",
+            "blogTitle": "Malaysia - Melting Pot of Cultures — 20.11.2026 - Kampung"
+          }
+        ]
       }
     }
   ]
