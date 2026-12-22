@@ -4,6 +4,51 @@ title: Malaysia - Melting Pot of Cultures
 date: 2026-12-14
 ---
 
+# 20.12.2026 
+
+# 19.12.2026 - 
+
+# 18.12.2026 - ONO
+
+Nochmal alles mitgenommen!
+
+Frühstück beim Kaya Mann.
+![](/assets/img/uploads/PXL_20261218_012832138.jpg)
+
+![](/assets/img/uploads/PXL_20261218_103454841.jpg)
+
+![](/assets/img/uploads/PXL_20261218_110336991.jpg)
+
+![](/assets/img/uploads/PXL_20261218_135206667.jpg)
+
+![](/assets/img/uploads/PXL_20261218_140115735.jpg)
+
+# 17.12.2026 - Dulu Dulu
+
+# 16.12.2026 - Bak Kuh Teh
+
+Lecker Lecker, danke William.
+
+# 15.12.2026 - Roti Canai
+
+KJL (Kelana Jaya Line, meine 'Haus-Bahnlinie') macht mal wieder Stress, naja, dann halt erstmal ins Café.
+![](/assets/img/uploads/PXL_20261215_111431140.jpg)
+
+Und später dann endlich noch Roti Canai bei Nadja.
+![](/assets/img/uploads/PXL_20261215_124612331.jpg) 
+
+# 14.12.2026 - Tunku
+
+Auf Empfehlung von Alvin und Jimmy einen Ausflug zu Bukit Tunku gemacht. Mega, die Aussicht ist es wert!
+
+![](/assets/img/uploads/PXL_20261214_104757902.jpg)
+
+Und zurück durch den botanischen Garten.
+![](/assets/img/uploads/PXL_20261214_113055379.jpg) 
+
+Hervorragendes Abendessen bei Rays Power Corner.
+![](/assets/img/uploads/PXL_20261214_125953444.jpg)
+
 # 13.12.2026 - Loco Loco
 
 Endlich Ausbruch aus der Zelle.
